@@ -1,4 +1,4 @@
-import { fmt, getRandomHour, printHtml, downloadBlob } from "../utils.js";
+import { fmt, getRandomHour, printHtml, downloadBlob, jsId, escAttr } from "../utils.js";
 import { applyTheme } from "../theme.js";
 import { t, setLanguage, getLanguage } from "../i18n.js";
 import { CATEGORIAS } from "../data.js";
@@ -152,6 +152,7 @@ let currentUser = null;
 let currentCategorias = CATEGORIAS.map((nome) => ({ id: null, nome }));
 let currentUsuarios = [];
 let currentReservas = [];
+let definicoesBgImageCache = "";
 let editingProdutoId = null;
 
 function parseSaleDate(value) {
@@ -404,8 +405,40 @@ function escapeAttr(s) {
   return escapeHtml(s).replace(/'/g, "&#39;");
 }
 
-function jsId(value) {
-  return JSON.stringify(value == null ? "" : String(value));
+function bindStockTableActions(container) {
+  if (!container || container.dataset.stockBound === "1") return;
+  container.dataset.stockBound = "1";
+  container.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-stock-action]");
+    if (!btn) return;
+    e.preventDefault();
+    const id = btn.getAttribute("data-product-id");
+    const action = btn.getAttribute("data-stock-action");
+    if (!id) return;
+    if (action === "repor" && typeof window.reporStockDirectWrapper === "function") {
+      window.reporStockDirectWrapper(id);
+    } else if (action === "remover" && typeof window.removerStockDirectWrapper === "function") {
+      window.removerStockDirectWrapper(id);
+    }
+  });
+}
+
+function bindFuncionarioActions(root) {
+  const wrap = root.querySelector("[data-funcionarios-table]");
+  if (!wrap) return;
+  wrap.onclick = (e) => {
+    const btn = e.target.closest("[data-user-action]");
+    if (!btn) return;
+    e.preventDefault();
+    const id = btn.getAttribute("data-user-id");
+    const action = btn.getAttribute("data-user-action");
+    if (!id) return;
+    if (action === "toggle" && typeof window.toggleUsuarioWrapper === "function") {
+      window.toggleUsuarioWrapper(id, btn.getAttribute("data-user-ativo") === "true");
+    } else if (action === "delete" && typeof window.deleteUsuarioWrapper === "function") {
+      window.deleteUsuarioWrapper(id);
+    }
+  };
 }
 
 function getStockStatus(p) {
@@ -702,10 +735,10 @@ export async function renderCadastrar(el) {
               <td>${fmt(precoV)}</td>
               <td class="${lucroU >= 0 ? "lucro-positive" : "lucro-negative"}">${fmt(lucroU)}</td>
               <td class="table-actions">
-                <button class="btn btn-sm btn-blue" onclick="window.prepararEdicaoProduto(${jsId(p.id)})">
+                <button type="button" class="btn btn-sm btn-blue" onclick='window.prepararEdicaoProduto(${jsId(p.id)})'>
                   <i class="fa-solid fa-pen-to-square"></i> Editar
                 </button>
-                <button class="btn btn-sm btn-red" onclick="window.removerProdutoWrapper(${jsId(p.id)})">
+                <button type="button" class="btn btn-sm btn-red" onclick='window.removerProdutoWrapper(${jsId(p.id)})'>
                   <i class="fa-solid fa-trash"></i> Apagar
                 </button>
               </td>
@@ -1114,10 +1147,10 @@ export function renderStock(el) {
               <td>${p.stockMin || p.stock_minimo || 10}</td>
               <td><span class="badge ${badgeStock}">${statusStock}</span></td>
               <td class="table-actions" style="justify-content:center">
-                <button class="btn btn-sm btn-green" onclick="window.reporStockDirectWrapper(${jsId(p.id)})" title="Adicionar ao stock">
+                <button type="button" class="btn btn-sm btn-green" data-stock-action="repor" data-product-id="${escAttr(p.id)}" title="Adicionar ao stock">
                   <i class="fa-solid fa-plus"></i> Repor
                 </button>
-                <button class="btn btn-sm btn-amber" onclick="window.removerStockDirectWrapper(${jsId(p.id)})" title="Remover do stock">
+                <button type="button" class="btn btn-sm btn-amber" data-stock-action="remover" data-product-id="${escAttr(p.id)}" title="Remover do stock">
                   <i class="fa-solid fa-minus"></i> Remover
                 </button>
               </td>
@@ -1151,6 +1184,8 @@ export function renderStock(el) {
       </div>
     </div>
   `;
+
+  bindStockTableActions(document.getElementById("stock-table-container"));
 }
 
 export async function renderFinancas(el) {
@@ -1432,7 +1467,7 @@ export function renderFuncionarios(el) {
     
     <div class="card">
       <div class="card-header"><div class="card-title">Utilizadores da Empresa (${filtrados.length})</div></div>
-      <div class="table-wrap">
+      <div class="table-wrap" data-funcionarios-table>
         <table>
           <thead>
             <tr>
@@ -1457,10 +1492,10 @@ export function renderFuncionarios(el) {
                     ? isVendedor
                       ? `<td><span class="badge ${ativo ? "green" : "red"}">${ativo ? "Sim" : "Não"}</span></td>
                 <td class="table-actions">
-                  <button class="btn btn-sm" onclick="window.toggleUsuarioWrapper(${jsId(u.id)}, ${ativo ? "true" : "false"})" title="Activar/Desactivar">
+                  <button type="button" class="btn btn-sm" data-user-action="toggle" data-user-id="${escAttr(u.id)}" data-user-ativo="${ativo ? "true" : "false"}" title="Activar/Desactivar">
                     <i class="fa-solid ${ativo ? "fa-user-slash" : "fa-user-check"}"></i>
                   </button>
-                  <button class="btn btn-sm btn-red" onclick="window.deleteUsuarioWrapper(${jsId(u.id)})" title="Remover">
+                  <button type="button" class="btn btn-sm btn-red" data-user-action="delete" data-user-id="${escAttr(u.id)}" title="Remover">
                     <i class="fa-solid fa-trash"></i>
                   </button>
                 </td>`
@@ -1475,6 +1510,8 @@ export function renderFuncionarios(el) {
       </div>
     </div>
   `;
+
+  bindFuncionarioActions(el);
 }
 
 export function renderHistoricoVendas(el) {
@@ -1971,10 +2008,10 @@ export async function renderReservasG(el) {
                 <td><span class="badge ${r.status === "Activa" ? "blue" : r.status === "Levantada" ? "green" : "red"}">${r.status}</span></td>
                 <td class="table-actions">
                   ${r.status === "Activa" ? `
-                    <button class="btn btn-sm btn-green" onclick="window.alterarStatusReservaGWrapper(${jsId(r.id)}, 'Levantada')" title="Marcar como Levantada">
+                    <button type="button" class="btn btn-sm btn-green" onclick='window.alterarStatusReservaGWrapper(${jsId(r.id)}, "Levantada")' title="Marcar como Levantada">
                       <i class="fa-solid fa-check"></i>
                     </button>
-                    <button class="btn btn-sm btn-red" onclick="window.alterarStatusReservaGWrapper(${jsId(r.id)}, 'Cancelada')" title="Cancelar Reserva">
+                    <button type="button" class="btn btn-sm btn-red" onclick='window.alterarStatusReservaGWrapper(${jsId(r.id)}, "Cancelada")' title="Cancelar Reserva">
                       <i class="fa-solid fa-xmark"></i>
                     </button>
                   ` : "—"}
@@ -2014,57 +2051,46 @@ window.alterarStatusReservaGWrapper = async function (id, status) {
   }
 };
 
-export async function renderDefinicoes(el) {
-  let empresa = {};
-  try {
-    if (window.api?.getEmpresa) {
-      empresa = await window.api.getEmpresa();
-    }
-  } catch (err) {
-    console.error("Erro ao carregar dados da empresa:", err);
-  }
-
-  el.innerHTML = `
+function buildDefinicoesHtml() {
+  return `
     <div class="page-header">
       <div class="page-title"><i class="fa-solid fa-gear" style="margin-right:8px"></i> Definições</div>
       <div class="page-sub">Configurações da empresa e preferências do sistema</div>
     </div>
 
     <div class="cards-row cols2" style="align-items: start;">
-      <!-- DADOS DA EMPRESA -->
       <div class="card">
         <div class="card-header"><div class="card-title">${t("company_data")}</div></div>
         <div class="form-row">
-          <div class="field"><label>${t("company_name")}</label><input id="conf-emp-nome" value="${escapeAttr(empresa.nome || "")}"/></div>
+          <div class="field"><label>${t("company_name")}</label><input id="conf-emp-nome" value=""/></div>
         </div>
         <div class="form-row">
-          <div class="field"><label>CNPJ / NUIT</label><input id="conf-emp-cnpj" value="${escapeAttr(empresa.cnpj || "")}"/></div>
+          <div class="field"><label>CNPJ / NUIT</label><input id="conf-emp-cnpj" value=""/></div>
         </div>
         <div class="form-row">
-          <div class="field"><label>${t("address")}</label><input id="conf-emp-end" value="${escapeAttr(empresa.endereco || "")}"/></div>
+          <div class="field"><label>${t("address")}</label><input id="conf-emp-end" value=""/></div>
         </div>
         <div class="form-row cols2">
-          <div class="field"><label>${t("phone")}</label><input id="conf-emp-tel" value="${escapeAttr(empresa.telefone || "")}"/></div>
-          <div class="field"><label>${t("email")}</label><input id="conf-emp-email" value="${escapeAttr(empresa.email || "")}"/></div>
+          <div class="field"><label>${t("phone")}</label><input id="conf-emp-tel" value=""/></div>
+          <div class="field"><label>${t("email")}</label><input id="conf-emp-email" value=""/></div>
         </div>
         <div class="form-row">
           <div class="field">
             <label>${t("company_photo")}</label>
             <div style="display: flex; gap: 10px; align-items: center;">
-              <input type="text" id="conf-emp-bg" value="${escapeAttr(empresa.background_image || "")}" placeholder="URL ou Base64" style="flex: 1;"/>
-              <button class="btn btn-sm" onclick="document.getElementById('conf-emp-bg-file').click()"><i class="fa-solid fa-image"></i></button>
-              <input type="file" id="conf-emp-bg-file" style="display: none;" accept="image/*" onchange="window.handleBgFileChange(this)"/>
+              <input type="text" id="conf-emp-bg" value="" placeholder="URL da imagem ou use o botão para carregar" style="flex: 1;"/>
+              <button type="button" class="btn btn-sm" id="btn-conf-emp-bg-file"><i class="fa-solid fa-image"></i></button>
+              <input type="file" id="conf-emp-bg-file" style="display: none;" accept="image/*"/>
             </div>
-            <div id="conf-emp-bg-preview" style="margin-top: 10px; width: 100%; height: 60px; border-radius: 8px; background: ${empresa.background_image ? `url(${empresa.background_image})` : "var(--bg3)"}; background-size: cover; background-position: center; border: 1px dashed var(--border);"></div>
+            <div id="conf-emp-bg-preview" style="margin-top: 10px; width: 100%; height: 60px; border-radius: 8px; background: var(--bg3); background-size: cover; background-position: center; border: 1px dashed var(--border);"></div>
           </div>
         </div>
         <div style="margin-top: 20px;">
-          <button class="btn btn-green" onclick="window.salvarDadosEmpresaWrapper()"><i class="fa-solid fa-save"></i> ${t("save")}</button>
+          <button type="button" class="btn btn-green" id="btn-salvar-empresa"><i class="fa-solid fa-save"></i> ${t("save")}</button>
         </div>
       </div>
 
       <div style="display: grid; gap: 20px;">
-        <!-- SEGURANÇA / PERFIL -->
         <div class="card">
           <div class="card-header"><div class="card-title">${t("security")}</div></div>
           <div class="page-sub" style="margin-bottom: 15px;">Alterar a sua senha de acesso</div>
@@ -2075,13 +2101,12 @@ export async function renderDefinicoes(el) {
             <div class="field"><label>${t("password_new")}</label><input type="password" id="conf-pass-new" placeholder="••••••"/></div>
           </div>
           <div style="margin-top: 15px;">
-            <button class="btn btn-blue" onclick="window.alterarMinhaSenhaWrapper()"><i class="fa-solid fa-key"></i> ${t("update_password")}</button>
+            <button type="button" class="btn btn-blue" id="btn-alterar-senha"><i class="fa-solid fa-key"></i> ${t("update_password")}</button>
           </div>
         </div>
 
-        <!-- PREFERÊNCIAS -->
         <div class="card">
-          <div class="card-header"><div class="card-title">${t("preferencias") || "Preferências do Sistema"}</div></div>
+          <div class="card-header"><div class="card-title">${t("preferencias")}</div></div>
           <div class="field">
             <label>${t("theme")}</label>
             <select id="conf-pref-theme">
@@ -2097,12 +2122,85 @@ export async function renderDefinicoes(el) {
             </select>
           </div>
           <div style="margin-top: 20px;">
-            <button class="btn" onclick="window.aplicarPreferenciasWrapper()">${t("apply")}</button>
+            <button type="button" class="btn" id="btn-aplicar-prefs">${t("apply")}</button>
           </div>
         </div>
       </div>
     </div>
   `;
+}
+
+function bindDefinicoesEvents() {
+  document.getElementById("btn-conf-emp-bg-file")?.addEventListener("click", () => {
+    document.getElementById("conf-emp-bg-file")?.click();
+  });
+  document.getElementById("conf-emp-bg-file")?.addEventListener("change", (e) => {
+    window.handleBgFileChange(e.target);
+  });
+  document.getElementById("btn-salvar-empresa")?.addEventListener("click", () => {
+    window.salvarDadosEmpresaWrapper();
+  });
+  document.getElementById("btn-alterar-senha")?.addEventListener("click", () => {
+    window.alterarMinhaSenhaWrapper();
+  });
+  document.getElementById("btn-aplicar-prefs")?.addEventListener("click", () => {
+    window.aplicarPreferenciasWrapper();
+  });
+}
+
+function populateDefinicoesEmpresa(empresa = {}) {
+  const setVal = (id, value) => {
+    const el = document.getElementById(id);
+    if (el) el.value = value ?? "";
+  };
+
+  setVal("conf-emp-nome", empresa.nome);
+  setVal("conf-emp-cnpj", empresa.cnpj);
+  setVal("conf-emp-end", empresa.endereco);
+  setVal("conf-emp-tel", empresa.telefone);
+  setVal("conf-emp-email", empresa.email);
+
+  const bgImage = String(empresa.background_image || "");
+  definicoesBgImageCache = bgImage;
+  const bgInput = document.getElementById("conf-emp-bg");
+  const bgPreview = document.getElementById("conf-emp-bg-preview");
+  if (bgInput) {
+    bgInput.value = bgImage.startsWith("data:") ? "" : bgImage;
+  }
+  if (bgPreview && bgImage) {
+    bgPreview.style.backgroundImage = `url("${bgImage.replace(/"/g, "%22")}")`;
+  }
+}
+
+export async function renderDefinicoes(el) {
+  try {
+    definicoesBgImageCache = "";
+    el.innerHTML = buildDefinicoesHtml();
+    bindDefinicoesEvents();
+
+    let empresa = {};
+    try {
+      if (window.api?.getEmpresa) {
+        empresa = (await window.api.getEmpresa()) || {};
+      }
+    } catch (err) {
+      console.error("Erro ao carregar dados da empresa:", err);
+      showNotification("Dados da empresa carregados parcialmente.", "warning");
+    }
+
+    populateDefinicoesEmpresa(empresa);
+  } catch (err) {
+    console.error("Erro em renderDefinicoes:", err);
+    el.innerHTML = `
+      <div class="page-header">
+        <div class="page-title"><i class="fa-solid fa-gear" style="margin-right:8px"></i> Definições</div>
+      </div>
+      <div class="alert-card alert-amber" style="margin-top:16px">
+        <i class="fa-solid fa-triangle-exclamation" style="margin-right:8px"></i>
+        Não foi possível abrir as definições: ${escapeHtml(err.message || "erro desconhecido")}
+      </div>
+    `;
+  }
 }
 
 window.aplicarPreferenciasWrapper = function() {
@@ -2121,25 +2219,32 @@ window.aplicarPreferenciasWrapper = function() {
 };
 
 window.handleBgFileChange = function(input) {
-  const file = input.files[0];
+  const file = input.files?.[0];
   if (!file) return;
   const reader = new FileReader();
   reader.onload = (e) => {
     const base64 = e.target.result;
-    document.getElementById("conf-emp-bg").value = base64;
-    document.getElementById("conf-emp-bg-preview").style.backgroundImage = `url(${base64})`;
+    const bgInput = document.getElementById("conf-emp-bg");
+    if (bgInput) {
+      bgInput.value = "";
+      definicoesBgImageCache = base64;
+    }
+    const preview = document.getElementById("conf-emp-bg-preview");
+    if (preview) preview.style.backgroundImage = `url("${String(base64).replace(/"/g, "%22")}")`;
   };
   reader.readAsDataURL(file);
 };
 
 window.salvarDadosEmpresaWrapper = async function() {
+  const bgEl = document.getElementById("conf-emp-bg");
+  const bgFromInput = bgEl?.value?.trim() || "";
   const dados = {
     nome: document.getElementById("conf-emp-nome").value.trim(),
     cnpj: document.getElementById("conf-emp-cnpj").value.trim(),
     endereco: document.getElementById("conf-emp-end").value.trim(),
     telefone: document.getElementById("conf-emp-tel").value.trim(),
     email: document.getElementById("conf-emp-email").value.trim(),
-    background_image: document.getElementById("conf-emp-bg").value.trim(),
+    background_image: bgFromInput || definicoesBgImageCache,
   };
 
   if (!dados.nome) return showNotification("O nome da empresa é obrigatório.", "warning");

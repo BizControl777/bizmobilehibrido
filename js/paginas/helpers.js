@@ -1,4 +1,4 @@
-import { fmt, round2, printHtml } from "../utils.js";
+import { fmt, round2, printHtml, jsId, escAttr } from "../utils.js";
 import { calcularLucro, safeNum } from "../produtos-calc.js";
 import {
   buildCartItem,
@@ -8,8 +8,26 @@ import {
   normalizeProdutoPDV,
 } from "../pdv-utils.js";
 
-function jsId(value) {
-  return JSON.stringify(value == null ? "" : String(value));
+export function bindCartItemActions() {
+  const ci = document.getElementById("cart-items");
+  if (!ci || ci.dataset.actionsBound === "1") return;
+  ci.dataset.actionsBound = "1";
+  ci.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-cart-action]");
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const id = btn.getAttribute("data-cart-id");
+    const action = btn.getAttribute("data-cart-action");
+    if (!id || !action) return;
+    if (action === "dec" && typeof window.changeQtyWrapper === "function") {
+      window.changeQtyWrapper(id, -1);
+    } else if (action === "inc" && typeof window.changeQtyWrapper === "function") {
+      window.changeQtyWrapper(id, 1);
+    } else if (action === "remove" && typeof window.removeCartItemWrapper === "function") {
+      window.removeCartItemWrapper(id);
+    }
+  });
 }
 
 let STATE_CART = [];
@@ -454,16 +472,16 @@ export function renderCart() {
         <div class="cart-item-sub">${fmt(c.preco)} x ${c.qty} <small>${c.unidade_medida || ""}</small></div>
         <label class="cart-discount-field cart-discount-mobile">
           <span>Desc.</span>
-          <input type="number" min="0" step="0.01" value="${c.desconto || ""}" onchange="window.setItemDiscountWrapper(${jsId(c.id)}, this.value)" />
+          <input type="number" min="0" step="0.01" value="${c.desconto || ""}" onchange='window.setItemDiscountWrapper(${jsId(c.id)}, this.value)' />
         </label>
       </div>
       <div class="cart-item-side">
         <div class="qty-ctrl">
-          <button type="button" class="qty-btn" onclick="window.changeQtyWrapper(${jsId(c.id)},-1)">-</button>
+          <button type="button" class="qty-btn" data-cart-action="dec" data-cart-id="${escAttr(c.id)}">-</button>
           <span class="qty-value">${c.qty}</span>
-          <button type="button" class="qty-btn" onclick="window.changeQtyWrapper(${jsId(c.id)},1)">+</button>
+          <button type="button" class="qty-btn" data-cart-action="inc" data-cart-id="${escAttr(c.id)}">+</button>
         </div>
-        <button type="button" class="qty-btn cart-remove-btn" title="Remover produto" onclick="window.removeCartItemWrapper(${jsId(c.id)})">
+        <button type="button" class="qty-btn cart-remove-btn" title="Remover produto" data-cart-action="remove" data-cart-id="${escAttr(c.id)}">
           <i class="fa-solid fa-trash"></i>
         </button>
         <span style="color:${isPrejuizo ? "var(--red)" : "var(--accent)"};font-weight:600;min-width:70px;text-align:right">${fmt(c.total)}</span>
@@ -492,6 +510,7 @@ export function renderCart() {
   }
   if (cq) cq.textContent = `${qtyTotal} ${qtyTotal === 1 ? "item" : "itens"}`;
   if (ct) ct.innerHTML = `<span>Total</span><span>${fmt(total)}</span>`;
+  bindCartItemActions();
 }
 
 export function addToCart(id, cart, setCart, produtos) {

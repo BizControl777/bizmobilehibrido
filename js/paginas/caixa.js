@@ -1,10 +1,6 @@
-import { fmt, printHtml } from "../utils.js";
+import { fmt, printHtml, jsId } from "../utils.js";
 import { STATE, syncCaixaStatus } from "../app.js";
 import { showNotification, showModal, closeModal, showConfirmModal } from "./helpers.js";
-
-function jsId(value) {
-  return JSON.stringify(value == null ? "" : String(value));
-}
 
 export async function renderCaixa(el) {
   await syncCaixaStatus();
@@ -310,7 +306,7 @@ async function renderHistorico(el) {
                   <td style="text-align: right; font-weight: 600; color: ${difColor}">${fmt(dif)}</td>
                   <td style="text-align: center"><span class="${statusClass}">${h.status}</span></td>
                   <td style="text-align: right">
-                    <button type="button" class="btn btn-sm btn-blue" onclick="window.imprimirFechoWrapper(${jsId(h.id)})" title="Imprimir PDF"><i class="fa-solid fa-file-pdf"></i></button>
+                    <button type="button" class="btn btn-sm btn-blue" onclick='window.imprimirFechoWrapper(${jsId(h.id)})' title="Imprimir PDF"><i class="fa-solid fa-file-pdf"></i></button>
                   </td>
                 </tr>
               `;

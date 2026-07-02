@@ -412,7 +412,17 @@ export async function navigateTo(page) {
   if (!ca) return;
   ca.innerHTML = "";
   if (PAGES[page]) {
-    await PAGES[page](ca);
+    try {
+      await PAGES[page](ca);
+    } catch (err) {
+      console.error(`Erro ao renderizar página "${page}":`, err);
+      ca.innerHTML = `
+        <div class="page-header">
+          <div class="page-title">Erro ao abrir página</div>
+          <div class="page-sub">${String(err?.message || err)}</div>
+        </div>
+      `;
+    }
   }
   // Fechar sidebar em mobile após navegação
   onNavigateMobile();

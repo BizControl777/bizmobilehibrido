@@ -1,5 +1,18 @@
 // Funções utilitárias
 
+/** Valor seguro para argumentos JS em onclick='...' (aspas simples no atributo HTML). */
+export function jsId(value) {
+  return JSON.stringify(value == null ? "" : String(value));
+}
+
+/** Escapa valor para atributos HTML data-* */
+export function escAttr(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 export function fmt(valor) {
   return "MT " + Number(valor).toLocaleString("pt-MZ", {
     minimumFractionDigits: 2,

@@ -1,4 +1,4 @@
-import { fmt } from "../utils.js";
+import { fmt, jsId } from "../utils.js";
 import { CATEGORIAS } from "../data.js";
 import { cartTotals, findProdutoByBarcode, matchesProdutoQuery, normalizeProdutoPDV, normalizeId } from "../pdv-utils.js";
 import { getExpirationStatus } from "../produtos-calc.js";
@@ -1024,8 +1024,8 @@ export async function renderReservar(el) {
               <div style="font-size:12px;color:var(--text2)">BI: ${escapeHtml(r.bi || "—")} • ${String(r.criado_em).split(" ")[0]}</div>
               <div style="margin-top:8px;font-size:13px">${escapeHtml(r.produto_nome)} x${r.quantidade}</div>
               <div style="display:flex; gap: 8px; margin-top: 12px;">
-                <button class="btn btn-sm btn-green" onclick="window.alterarStatusReservaWrapper(${jsId(r.id)}, 'Levantada')"><i class="fa-solid fa-check" style="margin-right:6px"></i> Levantar</button>
-                <button class="btn btn-sm btn-red" onclick="window.alterarStatusReservaWrapper(${jsId(r.id)}, 'Cancelada')"><i class="fa-solid fa-xmark" style="margin-right:6px"></i> Cancelar</button>
+                <button type="button" class="btn btn-sm btn-green" onclick='window.alterarStatusReservaWrapper(${jsId(r.id)}, "Levantada")'><i class="fa-solid fa-check" style="margin-right:6px"></i> Levantar</button>
+                <button type="button" class="btn btn-sm btn-red" onclick='window.alterarStatusReservaWrapper(${jsId(r.id)}, "Cancelada")'><i class="fa-solid fa-xmark" style="margin-right:6px"></i> Cancelar</button>
               </div>
             </div>
           `
@@ -1094,10 +1094,6 @@ window.alterarStatusReservaWrapper = async function (id, status) {
     await doUpdate();
   }
 };
-
-function jsId(value) {
-  return JSON.stringify(value == null ? "" : String(value));
-}
 
 function escapeHtml(s) {
   return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
