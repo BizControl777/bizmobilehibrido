@@ -8,6 +8,10 @@ import {
   normalizeProdutoPDV,
 } from "../pdv-utils.js";
 
+function jsId(value) {
+  return JSON.stringify(value == null ? "" : String(value));
+}
+
 let STATE_CART = [];
 let setCartCallback = null;
 let SALE_DISCOUNT = 0;
@@ -448,18 +452,18 @@ export function renderCart() {
           ${isPrejuizo ? `<i class="fa-solid fa-triangle-exclamation" style="color:var(--red); margin-left:5px" title="Preço abaixo do custo"></i>` : ""}
         </div>
         <div class="cart-item-sub">${fmt(c.preco)} x ${c.qty} <small>${c.unidade_medida || ""}</small></div>
-        <label class="cart-discount-field">
+        <label class="cart-discount-field cart-discount-mobile">
           <span>Desc.</span>
-          <input type="number" min="0" step="0.01" value="${c.desconto || ""}" onchange="window.setItemDiscountWrapper(${c.id}, this.value)" />
+          <input type="number" min="0" step="0.01" value="${c.desconto || ""}" onchange="window.setItemDiscountWrapper(${jsId(c.id)}, this.value)" />
         </label>
       </div>
       <div class="cart-item-side">
         <div class="qty-ctrl">
-          <button type="button" class="qty-btn" onclick="window.changeQtyWrapper(${c.id},-1)">-</button>
+          <button type="button" class="qty-btn" onclick="window.changeQtyWrapper(${jsId(c.id)},-1)">-</button>
           <span class="qty-value">${c.qty}</span>
-          <button type="button" class="qty-btn" onclick="window.changeQtyWrapper(${c.id},1)">+</button>
+          <button type="button" class="qty-btn" onclick="window.changeQtyWrapper(${jsId(c.id)},1)">+</button>
         </div>
-        <button type="button" class="qty-btn cart-remove-btn" title="Remover produto" onclick="window.removeCartItemWrapper(${c.id})">
+        <button type="button" class="qty-btn cart-remove-btn" title="Remover produto" onclick="window.removeCartItemWrapper(${jsId(c.id)})">
           <i class="fa-solid fa-trash"></i>
         </button>
         <span style="color:${isPrejuizo ? "var(--red)" : "var(--accent)"};font-weight:600;min-width:70px;text-align:right">${fmt(c.total)}</span>

@@ -720,7 +720,7 @@ window.removeCartItemWrapper = function (id) {
 };
 
 window.setItemDiscountWrapper = function (id, value) {
-  setItemDiscount(id, value, getCart(), setCartCallback);
+  setItemDiscount(normalizeId(id), value, getCart(), setCartCallback);
   renderProdGrid(getActiveCategory());
   updateCartPaymentPreview();
 };

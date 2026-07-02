@@ -2,6 +2,10 @@ import { fmt, printHtml } from "../utils.js";
 import { STATE, syncCaixaStatus } from "../app.js";
 import { showNotification, showModal, closeModal, showConfirmModal } from "./helpers.js";
 
+function jsId(value) {
+  return JSON.stringify(value == null ? "" : String(value));
+}
+
 export async function renderCaixa(el) {
   await syncCaixaStatus();
   
@@ -144,9 +148,16 @@ async function renderDashboardCaixa(el) {
   const valorEsperado = Number(caixa.valor_inicial) + totais.dinheiro;
 
   el.innerHTML = `
-    <div class="page-header">
-      <div class="page-title"><i class="fa-solid fa-cash-register" style="margin-right:8px"></i> Caixa Ativo</div>
-      <div class="page-sub">Aberto em ${new Date(caixa.aberto_em).toLocaleString()} por ${caixa.operador_abertura || 'Operador'}</div>
+    <div class="page-header" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+      <div>
+        <div class="page-title"><i class="fa-solid fa-cash-register" style="margin-right:8px"></i> Caixa Ativo</div>
+        <div class="page-sub">Aberto em ${new Date(caixa.aberto_em).toLocaleString()} por ${caixa.operador_abertura || "Operador"}</div>
+      </div>
+      ${
+        STATE.role === "gestor"
+          ? `<button type="button" class="btn btn-sm btn-blue" id="btn-print-caixa-pdf"><i class="fa-solid fa-file-pdf"></i> PDF</button>`
+          : ""
+      }
     </div>
 
     <div class="stats-grid">
@@ -218,6 +229,14 @@ async function renderDashboardCaixa(el) {
   `;
 
   if (STATE.role === "gestor") {
+    document.getElementById("btn-print-caixa-pdf")?.addEventListener("click", () => {
+      const ok = printHtml(
+        renderReceiptActiveHtml(caixa, totais, valorEsperado, vendas.length),
+        "Caixa Activo"
+      );
+      if (!ok) showNotification("Não foi possível abrir o PDF do caixa.", "warning");
+    });
+
     const inputContado = document.getElementById("cx-valor-contado");
     const preview = document.getElementById("cx-preview-resultado");
     
@@ -291,7 +310,7 @@ async function renderHistorico(el) {
                   <td style="text-align: right; font-weight: 600; color: ${difColor}">${fmt(dif)}</td>
                   <td style="text-align: center"><span class="${statusClass}">${h.status}</span></td>
                   <td style="text-align: right">
-                    <button class="btn btn-sm" onclick="window.imprimirFechoWrapper(${h.id})"><i class="fa-solid fa-print"></i></button>
+                    <button type="button" class="btn btn-sm btn-blue" onclick="window.imprimirFechoWrapper(${jsId(h.id)})" title="Imprimir PDF"><i class="fa-solid fa-file-pdf"></i></button>
                   </td>
                 </tr>
               `;
@@ -301,6 +320,47 @@ async function renderHistorico(el) {
       </div>
     </div>
   `;
+}
+
+function renderReceiptActiveHtml(caixa, totais, valorEsperado, transacoes) {
+  return `
+    <html>
+      <head>
+        <title>Resumo de Caixa Activo</title>
+        <style>
+          body{font-family:Arial,sans-serif;color:#111;margin:18px;max-width:420px}
+          h1{font-size:18px;margin:0 0 6px;text-align:center}
+          .sub{font-size:11px;color:#555;text-align:center;margin-bottom:14px;line-height:1.5}
+          table{width:100%;border-collapse:collapse;font-size:12px;margin-top:10px}
+          th,td{border:1px solid #ddd;padding:6px;text-align:left}
+          th{background:#f2f2f2}
+          .row{display:flex;justify-content:space-between;margin:5px 0;font-size:12px}
+          .highlight{font-size:15px;font-weight:700;margin-top:12px;padding:10px;border:1px dashed #333;text-align:center}
+        </style>
+      </head>
+      <body>
+        <h1>BizControl — Caixa Activo</h1>
+        <div class="sub">
+          Aberto em: ${new Date(caixa.aberto_em).toLocaleString()}<br>
+          Operador: ${caixa.operador_abertura || "Operador"}<br>
+          Gerado em: ${new Date().toLocaleString()}
+        </div>
+        <div class="row"><span>Valor inicial</span><span>${fmt(caixa.valor_inicial)}</span></div>
+        <div class="row"><span>Total vendido</span><span>${fmt(totais.total)}</span></div>
+        <div class="row"><span>Transacções</span><span>${transacoes}</span></div>
+        <table>
+          <thead><tr><th>Método</th><th style="text-align:right">Total</th></tr></thead>
+          <tbody>
+            <tr><td>Dinheiro</td><td style="text-align:right">${fmt(totais.dinheiro)}</td></tr>
+            <tr><td>M-Pesa</td><td style="text-align:right">${fmt(totais.mpesa)}</td></tr>
+            <tr><td>E-Mola</td><td style="text-align:right">${fmt(totais.emola)}</td></tr>
+            <tr><td>Cartão</td><td style="text-align:right">${fmt(totais.cartao)}</td></tr>
+            <tr><td>Transferência</td><td style="text-align:right">${fmt(totais.transferencia)}</td></tr>
+          </tbody>
+        </table>
+        <div class="highlight">Dinheiro esperado em caixa: ${fmt(valorEsperado)}</div>
+      </body>
+    </html>`;
 }
 
 function renderReceiptClosureHtml(h) {
@@ -349,14 +409,12 @@ function renderReceiptClosureHtml(h) {
 window.imprimirFechoWrapper = async function(id) {
   try {
     const historico = await window.api.getHistoricoCaixas();
-    const h = historico.find(x => x.id === id);
+    const h = historico.find((x) => String(x.id) === String(id));
     if (!h) {
       showNotification("Registo de caixa não encontrado.", "error");
       return;
     }
-    if (!printHtml(renderReceiptClosureHtml(h), "Fecho de Caixa")) {
-      showNotification("Não foi possível abrir a impressão do recibo.", "error");
-    }
+    printHtml(renderReceiptClosureHtml(h), "Fecho de Caixa");
   } catch (err) {
     console.error(err);
     showNotification("Erro ao imprimir fecho.", "error");

@@ -178,11 +178,6 @@ export function renderAjuda(el) {
       <div class="page-sub">Como usar o BizControl 360${isGestor ? " — Guia do Gestor" : " — Guia do Vendedor"}</div>
     </div>
 
-    <div class="alert-card alert-info" style="margin-bottom:20px">
-      <i class="fa-solid fa-mobile-screen" style="margin-right:8px"></i>
-      O BizControl 360 é um sistema de gestão de stock e vendas desenvolvido pela <strong>ElvaTech</strong> para pequenos e médios negócios em Moçambique.
-    </div>
-
     ${sections}
 
     <div class="card" style="text-align:center;padding:20px">

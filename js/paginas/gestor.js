@@ -1416,7 +1416,8 @@ window.pagarFuncionarioWrapper = function() {
 };
 
 export function renderFuncionarios(el) {
-  const filtrados = currentUsuarios.filter(u => u.role === "vendedor" || u.role === "gestor");
+  const filtrados = currentUsuarios.filter((u) => u.role === "vendedor" || u.role === "gestor");
+  const temVendedores = filtrados.some((u) => u.role === "vendedor");
 
   el.innerHTML = `
     <div class="page-header" style="display:flex; justify-content:space-between; align-items:center">
@@ -1434,25 +1435,41 @@ export function renderFuncionarios(el) {
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Nome</th><th>Email</th><th>Role</th><th>Ativo</th><th>Acções</th></tr>
+            <tr>
+              <th>Nome</th>
+              <th>Email</th>
+              <th>Role</th>
+              ${temVendedores ? "<th>Ativo</th><th>Acções</th>" : ""}
+            </tr>
           </thead>
           <tbody>
-            ${filtrados.map((u) => `
+            ${filtrados
+              .map((u) => {
+                const isVendedor = u.role === "vendedor";
+                const ativo = u.ativo !== false;
+                return `
               <tr>
                 <td><strong>${escapeHtml(u.nome)}</strong></td>
                 <td>${escapeHtml(u.email)}</td>
                 <td><span class="badge blue">${u.role}</span></td>
-                <td><span class="badge ${u.ativo ? "green" : "red"}">${u.ativo ? "Sim" : "Não"}</span></td>
+                ${
+                  temVendedores
+                    ? isVendedor
+                      ? `<td><span class="badge ${ativo ? "green" : "red"}">${ativo ? "Sim" : "Não"}</span></td>
                 <td class="table-actions">
-                  <button class="btn btn-sm" onclick="window.toggleUsuarioWrapper(${jsId(u.id)}, ${u.ativo ? "true" : "false"})" title="Activar/Desactivar">
-                    <i class="fa-solid ${u.ativo ? "fa-user-slash" : "fa-user-check"}"></i>
+                  <button class="btn btn-sm" onclick="window.toggleUsuarioWrapper(${jsId(u.id)}, ${ativo ? "true" : "false"})" title="Activar/Desactivar">
+                    <i class="fa-solid ${ativo ? "fa-user-slash" : "fa-user-check"}"></i>
                   </button>
                   <button class="btn btn-sm btn-red" onclick="window.deleteUsuarioWrapper(${jsId(u.id)})" title="Remover">
                     <i class="fa-solid fa-trash"></i>
                   </button>
-                </td>
-              </tr>
-            `).join("")}
+                </td>`
+                      : `<td>—</td><td>—</td>`
+                    : ""
+                }
+              </tr>`;
+              })
+              .join("")}
           </tbody>
         </table>
       </div>
@@ -1590,7 +1607,7 @@ window.novoUsuarioWrapper = function() {
     if (!nome || !email || !senha) { showNotification("Preencha todos os campos obrigatórios", "warning"); return; }
 
     try {
-      await window.api.addUsuario({ nome, email, senha, role });
+      await window.api.addUsuario({ nome, email, senha, role, ativo: true });
       await refreshUsuarios();
       closeModal();
       showNotification(

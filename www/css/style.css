@@ -855,6 +855,18 @@ tr:hover td {
   border: 1px solid var(--border);
   border-radius: var(--card-r);
   padding: 20px;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 120px);
+}
+
+#cart-items {
+  flex: 1 1 auto;
+  min-height: 80px;
+  max-height: 38vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  margin-bottom: 8px;
 }
 
 .cart-item {
@@ -875,6 +887,7 @@ tr:hover td {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-shrink: 0;
 }
 
 .cart-item-sub {
@@ -2544,6 +2557,41 @@ tr:hover td {
   .pdv-cart .cart-area {
     position: relative;
     top: 0;
+    max-height: none;
+  }
+
+  #cart-items {
+    max-height: 32vh;
+  }
+
+  .cart-item {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px 0;
+  }
+
+  .cart-item-main {
+    width: 100%;
+  }
+
+  .cart-item-side {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .cart-discount-mobile {
+    display: none;
+  }
+
+  .pdv-cart .alert-card {
+    display: none;
+  }
+
+  .cart-summary-preview {
+    margin-top: 8px !important;
   }
 
   /* Modal — fullscreen em mobile pequeno */
