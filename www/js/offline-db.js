@@ -243,22 +243,138 @@ function txClear(storeName) {
   });
 }
 
+export function isOfflineId(id) {
+  return id != null && String(id).startsWith("offline_");
+}
+
+function mergeProdutos(serverProdutos, localProdutos) {
+  const map = new Map();
+  const pendingOffline = [];
+
+  for (const local of Array.isArray(localProdutos) ? localProdutos : []) {
+    if (isOfflineId(local.id) || local._offline) {
+      pendingOffline.push({ ...local });
+      continue;
+    }
+    if (local.id != null) {
+      map.set(String(local.id), { ...local, _offline: false });
+    }
+  }
+
+  for (const server of Array.isArray(serverProdutos) ? serverProdutos : []) {
+    if (isOfflineId(server.id) || server._offline) {
+      map.set(String(server.id), server);
+      continue;
+    }
+
+    const sid = String(server.id);
+    const existing = map.get(sid);
+    const offlineIdx = pendingOffline.findIndex(
+      (item) =>
+        item.nome === server.nome &&
+        (item.codigo_barras === server.codigo_barras || !item.codigo_barras)
+    );
+
+    if (offlineIdx >= 0) {
+      const offline = pendingOffline.splice(offlineIdx, 1)[0];
+      map.set(sid, { ...offline, ...server, id: server.id, _offline: false });
+    } else if (existing) {
+      map.set(sid, { ...existing, ...server, _offline: false });
+    } else {
+      map.set(sid, { ...server, _offline: false });
+    }
+  }
+
+  for (const item of pendingOffline) {
+    map.set(String(item.id), item);
+  }
+
+  for (const local of Array.isArray(localProdutos) ? localProdutos : []) {
+    if (isOfflineId(local.id) || local._offline) continue;
+    if (local.id != null && !map.has(String(local.id))) {
+      map.set(String(local.id), local);
+    }
+  }
+
+  return Array.from(map.values());
+}
+
+function mergeCategorias(serverCategorias, localCategorias) {
+  const map = new Map();
+
+  for (const local of Array.isArray(localCategorias) ? localCategorias : []) {
+    const key = local.id != null ? `id:${local.id}` : `nome:${String(local.nome || "").toLowerCase()}`;
+    map.set(key, { ...local });
+  }
+
+  for (const server of Array.isArray(serverCategorias) ? serverCategorias : []) {
+    const key = server.id != null ? `id:${server.id}` : `nome:${String(server.nome || "").toLowerCase()}`;
+    const existing = [...map.values()].find(
+      (item) =>
+        (server.id != null && Number(item.id) === Number(server.id)) ||
+        String(item.nome || "").toLowerCase() === String(server.nome || "").toLowerCase()
+    );
+    if (existing) {
+      const existingKey =
+        existing.id != null ? `id:${existing.id}` : `nome:${String(existing.nome || "").toLowerCase()}`;
+      map.set(existingKey, { ...existing, ...server, _offline: false });
+    } else {
+      map.set(key, { ...server, _offline: false });
+    }
+  }
+
+  return Array.from(map.values());
+}
+
+async function applySyncResponse(item, body) {
+  if (!body || typeof body !== "object") return;
+
+  if (item.method === "POST" && item.endpoint === "/usuarios" && body.id && item.data?.email) {
+    const users = await getUsuariosOffline();
+    const emailKey = String(item.data.email).toLowerCase().trim();
+    const updated = users.map((user) =>
+      String(user.email || "").toLowerCase().trim() === emailKey
+        ? {
+            ...user,
+            ...item.data,
+            ...body,
+            id: body.id,
+            ativo: user.ativo ?? item.data.ativo ?? true,
+            _offline: false,
+          }
+        : user
+    );
+    await saveUsuarios(updated);
+    return;
+  }
+
+  if (item.method === "POST" && item.endpoint === "/produtos" && body.id && item.data?.nome) {
+    const produtos = await getProdutosOffline();
+    const updated = produtos.map((produto) => {
+      const sameOffline =
+        isOfflineId(produto.id) &&
+        produto.nome === item.data.nome &&
+        (produto.codigo_barras === item.data.codigo_barras || !item.data.codigo_barras);
+      return sameOffline ? { ...produto, ...item.data, ...body, id: body.id, _offline: false } : produto;
+    });
+    await saveProdutos(updated);
+  }
+}
+
 // =============================================
 // PRODUTOS
 // =============================================
 
 export async function saveProdutos(produtos) {
-  const offlineProdutos = (await txGetAll("produtos")).filter((p) => p?._offline);
+  const localProdutos = await txGetAll("produtos");
+  const merged = mergeProdutos(Array.isArray(produtos) ? produtos : [], localProdutos);
   await txClear("produtos");
-  for (const p of produtos) {
-    await txPut("produtos", p);
-  }
-  for (const p of offlineProdutos) {
+  for (const p of merged) {
     await txPut("produtos", p);
   }
   await setMeta("produtos_sync", new Date().toISOString());
   await syncMirrorFromStore("produtos");
-  console.log(`[OfflineDB] ${produtos.length} produtos guardados.`);
+  console.log(`[OfflineDB] ${merged.length} produtos guardados (${produtos.length} do servidor).`);
 }
 
 export async function getProdutosOffline() {
@@ -268,9 +384,34 @@ export async function getProdutosOffline() {
 export async function updateProdutoOffline(id, dados) {
   const existing = await txGet("produtos", id);
   if (existing) {
-    await txPut("produtos", { ...existing, ...dados });
+    await txPut("produtos", { ...existing, ...dados, id: existing.id });
     await syncMirrorFromStore("produtos");
+    return { ...existing, ...dados, id: existing.id };
   }
+  return null;
+}
+
+export async function upsertProdutoOffline(produto) {
+  if (produto?.id == null) {
+    throw new Error("Produto sem ID para guardar localmente.");
+  }
+  const existing = await txGet("produtos", produto.id);
+  const merged = existing ? { ...existing, ...produto, id: existing.id } : produto;
+  await txPut("produtos", merged);
+  await syncMirrorFromStore("produtos");
+  return merged;
+}
+
+export async function patchUsuarioOffline(id, dados) {
+  const usuarios = await txGetAll("usuarios");
+  const idx = usuarios.findIndex((u) => String(u.id) === String(id));
+  if (idx < 0) {
+    throw new Error("Utilizador não encontrado localmente.");
+  }
+  const updated = { ...usuarios[idx], ...dados, id: usuarios[idx].id };
+  usuarios[idx] = updated;
+  await saveUsuarios(usuarios);
+  return updated;
 }
 
 // =============================================
@@ -278,8 +419,10 @@ export async function updateProdutoOffline(id, dados) {
 // =============================================
 
 export async function saveCategorias(categorias) {
+  const localCategorias = await txGetAll("categorias");
+  const merged = mergeCategorias(Array.isArray(categorias) ? categorias : [], localCategorias);
   await txClear("categorias");
-  for (const c of categorias) {
+  for (const c of merged) {
     await txPut("categorias", c);
   }
   await syncMirrorFromStore("categorias");
@@ -366,6 +509,90 @@ export async function getReservasOffline() {
   return txGetAll("reservas");
 }
 
+export async function addReservaOffline(dados) {
+  const reserva = {
+    ...dados,
+    id: dados.id || `offline_${Date.now()}`,
+    _offline: true,
+    criado_em: new Date().toISOString(),
+  };
+  await txPut("reservas", reserva);
+  return reserva;
+}
+
+// =============================================
+// CAIXAS
+// =============================================
+
+export async function getCaixaAtualOffline() {
+  const all = await txGetAll("caixas");
+  return all.find((c) => c.status === "aberto") || null;
+}
+
+export async function getHistoricoCaixasOffline() {
+  const all = await txGetAll("caixas");
+  return all.sort((a, b) => new Date(b.aberto_em || 0) - new Date(a.aberto_em || 0));
+}
+
+export async function abrirCaixaOffline(valorInicial, operadorNome = "Operador") {
+  const aberto = await getCaixaAtualOffline();
+  if (aberto) {
+    throw new Error("Já existe um caixa aberto.");
+  }
+  const caixa = {
+    id: `offline_${Date.now()}`,
+    valor_inicial: Number(valorInicial) || 0,
+    status: "aberto",
+    aberto_em: new Date().toISOString(),
+    operador_abertura: operadorNome,
+    _offline: true,
+  };
+  await txPut("caixas", caixa);
+  return caixa;
+}
+
+export async function reabrirCaixaOffline(id) {
+  const caixa = await txGet("caixas", id);
+  if (!caixa) {
+    throw new Error("Caixa não encontrado.");
+  }
+  const aberto = await getCaixaAtualOffline();
+  if (aberto && String(aberto.id) !== String(id)) {
+    throw new Error("Já existe outro caixa aberto.");
+  }
+  const updated = {
+    ...caixa,
+    status: "aberto",
+    fechado_em: null,
+    valor_fechamento: null,
+    valor_esperado: null,
+    diferenca: null,
+    observacoes: null,
+  };
+  await txPut("caixas", updated);
+  return updated;
+}
+
+export async function fecharCaixaOffline(id, valorFechamento, observacoes, valorEsperado) {
+  const caixa = await txGet("caixas", id);
+  if (!caixa) {
+    throw new Error("Caixa não encontrado.");
+  }
+  const esperado = Number(valorEsperado ?? 0);
+  const contado = Number(valorFechamento) || 0;
+  const updated = {
+    ...caixa,
+    status: "fechado",
+    fechado_em: new Date().toISOString(),
+    valor_fechamento: contado,
+    valor_esperado: esperado,
+    diferenca: contado - esperado,
+    observacoes: observacoes || "",
+  };
+  await txPut("caixas", updated);
+  return updated;
+}
+
 // =============================================
 // UTILIZADORES
 // =============================================
@@ -397,8 +624,9 @@ function mergeUsuarioRecords(serverUsers, localUsers) {
     map.set(key, {
       ...existing,
       ...server,
+      id: server.id ?? existing.id,
       _offline_password_hash: existing._offline_password_hash || server._offline_password_hash,
-      _offline: existing._offline && !server.id ? true : false,
+      _offline: isOfflineId(existing.id) && !server.id,
     });
   }
 
@@ -463,6 +691,17 @@ export async function saveFinanceiro(lancamentos) {
 
 export async function getFinanceiroOffline() {
   return txGetAll("financeiro");
+}
+
+export async function addFinanceiroOffline(dados) {
+  const lancamento = {
+    ...dados,
+    id: dados.id || `offline_${Date.now()}`,
+    _offline: true,
+    criado_em: new Date().toISOString(),
+  };
+  await txPut("financeiro", lancamento);
+  return lancamento;
 }
 
 // =============================================
@@ -559,6 +798,8 @@ export async function processSyncQueue(baseURL, token, onProgress = null) {
       });
 
       if (response.ok) {
+        const body = await response.json().catch(() => ({}));
+        await applySyncResponse(item, body);
         await updateSyncItem(item.id, { status: "done" });
         synced++;
         if (onProgress) onProgress({ type: "success", item, synced, total: queue.length });

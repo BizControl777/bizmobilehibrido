@@ -7,7 +7,7 @@ import * as gestorPages from "./paginas/gestor.js";
 import * as superPages from "./paginas/super.js";
 import * as caixaPages from "./paginas/caixa.js";
 import { initElectronApiBridge, loginWithElectronApi } from "./electron-bridge.js";
-import { initWebApiBridge, ensureWebApiReady, invalidateApiSession } from "./web-api-bridge.js";
+import { initWebApiBridge, ensureWebApiReady, invalidateApiSession, triggerSync } from "./web-api-bridge.js";
 import {
   initMobileUI,
   initOfflineIndicator,
@@ -249,6 +249,16 @@ export async function doLogin() {
   try {
     if (initVendedorPagesCallback) {
       await initVendedorPagesCallback(user);
+    }
+    if (IS_WEB && navigator.onLine) {
+      try {
+        await triggerSync();
+        if (initVendedorPagesCallback) {
+          await initVendedorPagesCallback(user);
+        }
+      } catch (syncErr) {
+        console.warn("Sync pós-login ignorado:", syncErr);
+      }
     }
     await syncCaixaStatus();
     await refreshSystemBackground();

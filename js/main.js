@@ -243,6 +243,13 @@ function wireLoginUi() {
   }
 }
 
+function hideAppSplash() {
+  const splash = document.getElementById("app-splash");
+  if (!splash) return;
+  splash.classList.add("hidden");
+  setTimeout(() => splash.remove(), 400);
+}
+
 async function checkLicenseAndInit() {
   const licenseScreen = document.getElementById("license-screen");
   const loginScreen = document.getElementById("login-screen");
@@ -301,6 +308,8 @@ async function checkLicenseAndInit() {
     loginScreen?.classList.remove("hidden");
     wireLoginUi();
     void restoreSession();
+  } finally {
+    hideAppSplash();
   }
 }
 

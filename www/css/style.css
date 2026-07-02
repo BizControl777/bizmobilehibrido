@@ -477,6 +477,7 @@ h1, h2, h3, .syne {
 .content {
   flex: 1;
   padding: 28px;
+  padding-bottom: 56px;
   overflow-y: auto;
   min-width: 0;
 }
@@ -2079,11 +2080,57 @@ tr:hover td {
   left: 0;
   width: 100%;
   text-align: center;
-  padding: 10px;
-  font-size: 0.8rem;
+  padding: 10px 12px;
+  font-size: 0.75rem;
   color: var(--text3);
   pointer-events: none;
   z-index: 9999;
+  background: linear-gradient(to top, rgba(10, 16, 28, 0.92), rgba(10, 16, 28, 0));
+}
+
+.app-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: var(--bg);
+  transition: opacity 0.35s ease, visibility 0.35s ease;
+}
+
+.app-splash.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.app-splash-icon {
+  width: 88px;
+  height: 88px;
+  border-radius: 18px;
+  object-fit: contain;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+.app-splash-title {
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.app-splash-credit,
+.login-developer-credit {
+  text-align: center;
+  font-size: 0.72rem;
+  line-height: 1.45;
+  color: var(--text3);
+}
+
+.login-developer-credit {
+  margin-top: 10px;
 }
 
 /* =========================================
@@ -2649,19 +2696,4 @@ tr:hover td {
   .demo-hint {
     display: none;
   }
-}
-
-
-
-.system-footer {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  text-align: center;
-  padding: 10px;
-  font-size: 0.8rem;
-  color: var(--text3);
-  pointer-events: none;
-  z-index: 9999;
 }

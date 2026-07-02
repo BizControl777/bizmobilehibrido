@@ -1,4 +1,4 @@
-import { fmt, getRandomHour } from "../utils.js";
+import { fmt, getRandomHour, printHtml } from "../utils.js";
 import { applyTheme } from "../theme.js";
 import { t, setLanguage, getLanguage } from "../i18n.js";
 import { CATEGORIAS } from "../data.js";
@@ -18,7 +18,7 @@ window.reporStockDirectWrapper = async function (id) {
     return;
   }
 
-  const produto = currentProdutos.find((p) => p.id === id);
+  const produto = currentProdutos.find((p) => String(p.id) === String(id));
   if (!produto) return;
 
   showModal(`
@@ -70,7 +70,7 @@ window.removerStockDirectWrapper = async function (id) {
     return;
   }
 
-  const produto = currentProdutos.find((p) => p.id === id);
+  const produto = currentProdutos.find((p) => String(p.id) === String(id));
   if (!produto) return;
 
   showModal(`
@@ -404,6 +404,10 @@ function escapeAttr(s) {
   return escapeHtml(s).replace(/'/g, "&#39;");
 }
 
+function jsId(value) {
+  return JSON.stringify(value == null ? "" : String(value));
+}
+
 function getStockStatus(p) {
   const stock = Number(p.stock || 0);
   const min = Number(p.stockMin || p.stock_minimo || 10);
@@ -698,10 +702,10 @@ export async function renderCadastrar(el) {
               <td>${fmt(precoV)}</td>
               <td class="${lucroU >= 0 ? "lucro-positive" : "lucro-negative"}">${fmt(lucroU)}</td>
               <td class="table-actions">
-                <button class="btn btn-sm btn-blue" onclick="window.prepararEdicaoProduto(${p.id})">
+                <button class="btn btn-sm btn-blue" onclick="window.prepararEdicaoProduto(${jsId(p.id)})">
                   <i class="fa-solid fa-pen-to-square"></i> Editar
                 </button>
-                <button class="btn btn-sm btn-red" onclick="window.removerProdutoWrapper(${p.id})">
+                <button class="btn btn-sm btn-red" onclick="window.removerProdutoWrapper(${jsId(p.id)})">
                   <i class="fa-solid fa-trash"></i> Apagar
                 </button>
               </td>
@@ -772,7 +776,7 @@ window.adicionarCategoriaInlineWrapper = async function () {
 };
 
 window.prepararEdicaoProduto = function (id) {
-  const p = currentProdutos.find((item) => item.id === id);
+  const p = currentProdutos.find((item) => String(item.id) === String(id));
   if (!p) return;
 
   editingProdutoId = id;
@@ -909,7 +913,12 @@ window.cadastrarProdutoWrapper = async function () {
       editingProdutoId = null;
     } else {
       await window.api.addProduto(payload);
-      showNotification("Produto cadastrado com sucesso!", "success");
+      showNotification(
+        navigator.onLine
+          ? "Produto cadastrado com sucesso!"
+          : "Produto guardado localmente. Será sincronizado quando houver internet.",
+        navigator.onLine ? "success" : "warning"
+      );
     }
     
     await refreshProdutos();
@@ -926,7 +935,7 @@ window.removerProdutoWrapper = async function (id) {
     showNotification("Utilizador não autenticado.", "error");
     return;
   }
-  const produto = currentProdutos.find((p) => p.id === id);
+  const produto = currentProdutos.find((p) => String(p.id) === String(id));
   const nome = produto?.nome || "este produto";
   
   showConfirmModal(
@@ -946,7 +955,7 @@ window.removerProdutoWrapper = async function (id) {
 };
 
 window.editarStockFromCadastrarWrapper = function (id) {
-  const produto = currentProdutos.find((p) => p.id === id);
+  const produto = currentProdutos.find((p) => String(p.id) === String(id));
   if (!produto) {
     showNotification("Produto não encontrado.", "error");
     return;
@@ -959,7 +968,7 @@ window.editarStockFromCadastrarWrapper = function (id) {
 
 window.updateStockFromTable = async function (id, newStock) {
   if (!currentUser?.id) return;
-  const produto = currentProdutos.find((p) => p.id === id);
+  const produto = currentProdutos.find((p) => String(p.id) === String(id));
   if (!produto) return;
 
   const stock = Math.max(0, safeNum(newStock));
@@ -1035,13 +1044,7 @@ window.exportarInventarioExcelWrapper = function () {
 
 window.exportarInventarioPdfWrapper = function () {
   const rows = inventarioRows();
-  const win = window.open("", "_blank");
-  if (!win) {
-    showNotification("Permita pop-ups para exportar o PDF.", "warning");
-    return;
-  }
-
-  win.document.write(`
+  const html = `
     <html>
       <head>
         <title>Inventario</title>
@@ -1071,10 +1074,11 @@ window.exportarInventarioPdfWrapper = function () {
         </table>
       </body>
     </html>
-  `);
-  win.document.close();
-  win.focus();
-  win.print();
+  `;
+
+  if (!printHtml(html, "Inventario")) {
+    showNotification("Não foi possível abrir a impressão do PDF.", "warning");
+  }
 };
 
 export function renderStock(el) {
@@ -1122,10 +1126,10 @@ export function renderStock(el) {
               <td>${p.stockMin || p.stock_minimo || 10}</td>
               <td><span class="badge ${badgeStock}">${statusStock}</span></td>
               <td class="table-actions" style="justify-content:center">
-                <button class="btn btn-sm btn-green" onclick="window.reporStockDirectWrapper(${p.id})" title="Adicionar ao stock">
+                <button class="btn btn-sm btn-green" onclick="window.reporStockDirectWrapper(${jsId(p.id)})" title="Adicionar ao stock">
                   <i class="fa-solid fa-plus"></i> Repor
                 </button>
-                <button class="btn btn-sm btn-amber" onclick="window.removerStockDirectWrapper(${p.id})" title="Remover do stock">
+                <button class="btn btn-sm btn-amber" onclick="window.removerStockDirectWrapper(${jsId(p.id)})" title="Remover do stock">
                   <i class="fa-solid fa-minus"></i> Remover
                 </button>
               </td>
@@ -1452,10 +1456,10 @@ export function renderFuncionarios(el) {
                 <td><span class="badge blue">${u.role}</span></td>
                 <td><span class="badge ${u.ativo ? "green" : "red"}">${u.ativo ? "Sim" : "Não"}</span></td>
                 <td class="table-actions">
-                  <button class="btn btn-sm" onclick="window.toggleUsuarioWrapper(${u.id}, ${u.ativo})" title="Activar/Desactivar">
+                  <button class="btn btn-sm" onclick="window.toggleUsuarioWrapper(${jsId(u.id)}, ${u.ativo ? "true" : "false"})" title="Activar/Desactivar">
                     <i class="fa-solid ${u.ativo ? "fa-user-slash" : "fa-user-check"}"></i>
                   </button>
-                  <button class="btn btn-sm btn-red" onclick="window.deleteUsuarioWrapper(${u.id})" title="Remover">
+                  <button class="btn btn-sm btn-red" onclick="window.deleteUsuarioWrapper(${jsId(u.id)})" title="Remover">
                     <i class="fa-solid fa-trash"></i>
                   </button>
                 </td>
@@ -1601,6 +1605,12 @@ window.novoUsuarioWrapper = function() {
       await window.api.addUsuario({ nome, email, senha, role });
       await refreshUsuarios();
       closeModal();
+      showNotification(
+        navigator.onLine
+          ? "Utilizador criado com sucesso!"
+          : "Utilizador guardado localmente. Será sincronizado quando houver internet.",
+        navigator.onLine ? "success" : "warning"
+      );
       const ca = document.getElementById("content-area");
       if (ca) renderFuncionarios(ca);
     } catch (err) {
@@ -1629,13 +1639,18 @@ window.novoUsuarioWrapper = function() {
 };
 
 window.toggleUsuarioWrapper = async function(id, currentAtivo) {
+  const ativoAtual = currentAtivo === true || currentAtivo === "true" || currentAtivo === 1 || currentAtivo === "1";
   try {
-    await window.api.updateUsuario(id, { ativo: !currentAtivo });
+    await window.api.updateUsuario(id, { ativo: !ativoAtual });
     await refreshUsuarios();
     const ca = document.getElementById("content-area");
     if (ca) renderFuncionarios(ca);
+    showNotification(
+      !ativoAtual ? "Funcionário activado." : "Funcionário desactivado.",
+      navigator.onLine ? "success" : "warning"
+    );
   } catch (err) {
-    showNotification("Erro ao atualizar utilizador", "error");
+    showNotification("Erro ao atualizar utilizador: " + (err.message || "Erro desconhecido"), "error");
   }
 };
 
@@ -1940,10 +1955,10 @@ export async function renderReservasG(el) {
                 <td><span class="badge ${r.status === "Activa" ? "blue" : r.status === "Levantada" ? "green" : "red"}">${r.status}</span></td>
                 <td class="table-actions">
                   ${r.status === "Activa" ? `
-                    <button class="btn btn-sm btn-green" onclick="window.alterarStatusReservaGWrapper(${r.id}, 'Levantada')" title="Marcar como Levantada">
+                    <button class="btn btn-sm btn-green" onclick="window.alterarStatusReservaGWrapper(${jsId(r.id)}, 'Levantada')" title="Marcar como Levantada">
                       <i class="fa-solid fa-check"></i>
                     </button>
-                    <button class="btn btn-sm btn-red" onclick="window.alterarStatusReservaGWrapper(${r.id}, 'Cancelada')" title="Cancelar Reserva">
+                    <button class="btn btn-sm btn-red" onclick="window.alterarStatusReservaGWrapper(${jsId(r.id)}, 'Cancelada')" title="Cancelar Reserva">
                       <i class="fa-solid fa-xmark"></i>
                     </button>
                   ` : "—"}

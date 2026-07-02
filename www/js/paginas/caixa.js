@@ -1,4 +1,4 @@
-import { fmt } from "../utils.js";
+import { fmt, printHtml } from "../utils.js";
 import { STATE, syncCaixaStatus } from "../app.js";
 import { showNotification, showModal, closeModal, showConfirmModal } from "./helpers.js";
 
@@ -129,7 +129,7 @@ async function renderDashboardCaixa(el) {
   let vendas = [];
   try {
     const todasVendas = await window.api.getVendas();
-    vendas = todasVendas.filter(v => Number(v.caixa_id) === Number(caixa.id));
+    vendas = todasVendas.filter((v) => String(v.caixa_id) === String(caixa.id));
   } catch (err) {
     console.error("Erro ao buscar vendas do caixa:", err);
   }
@@ -347,15 +347,9 @@ window.imprimirFechoWrapper = async function(id) {
       showNotification("Registo de caixa não encontrado.", "error");
       return;
     }
-    const win = window.open("", "_blank");
-    if (!win) {
-      showNotification("Permita pop-ups para imprimir o recibo.", "error");
-      return;
+    if (!printHtml(renderReceiptClosureHtml(h), "Fecho de Caixa")) {
+      showNotification("Não foi possível abrir a impressão do recibo.", "error");
     }
-    win.document.write(renderReceiptClosureHtml(h));
-    win.document.close();
-    win.focus();
-    win.print();
   } catch (err) {
     console.error(err);
     showNotification("Erro ao imprimir fecho.", "error");

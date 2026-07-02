@@ -18,6 +18,13 @@ import {
   getFinanceiroOffline,
   addVendaOffline,
   addMovimentoOffline,
+  addReservaOffline,
+  addFinanceiroOffline,
+  getCaixaAtualOffline,
+  getHistoricoCaixasOffline,
+  abrirCaixaOffline,
+  reabrirCaixaOffline,
+  fecharCaixaOffline,
   addToSyncQueue,
   processSyncQueue,
   fullSync,
@@ -35,6 +42,9 @@ import {
   saveEmpresa,
   saveFinanceiro,
   updateProdutoOffline,
+  upsertProdutoOffline,
+  patchUsuarioOffline,
+  isOfflineId,
 } from "./offline-db.js";
 
 // =============================================
@@ -46,6 +56,12 @@ import {
 // Em produção mobile Capacitor: usar a URL pública do backend Node/Electron
 // Este servidor consulta o Supabase e sincroniza dados locais.
 const DEFAULT_REMOTE_SERVER_URL = "https://bizcontrol360.onrender.com";
+
+/**
+ * v1.1.1: dados operacionais (produtos, vendas, caixa, etc.) ficam só no IndexedDB.
+ * O servidor Render serve auth + licença. Activar em v1.1.2 com Supabase mobile_sync.
+ */
+export const ENABLE_OPERATIONAL_SERVER_SYNC = false;
 
 function getServerURL() {
   // Verificar se há URL configurada manualmente (ex: no localStorage por settings)
@@ -139,7 +155,11 @@ export async function ensureWebApiReady() {
 }
 
 function onCameOnline() {
-  console.log("[WebBridge] Conexão restaurada! Sincronizando...");
+  console.log("[WebBridge] Conexão restaurada.");
+  if (!ENABLE_OPERATIONAL_SERVER_SYNC) {
+    showSyncBanner("hidden");
+    return;
+  }
   showSyncBanner("sync");
   triggerSync();
 }
@@ -197,8 +217,17 @@ function showSyncBanner(state = "sync") {
 // SINCRONIZAÇÃO
 // =============================================
 
-async function triggerSync() {
+export async function triggerSync() {
+  return triggerSyncInternal();
+}
+
+async function triggerSyncInternal() {
   if (_syncInProgress || !navigator.onLine) return;
+
+  if (!ENABLE_OPERATIONAL_SERVER_SYNC) {
+    console.log("[WebBridge] Sync operacional desactivada (v1.1.1). Dados locais preservados.");
+    return;
+  }
 
   const token = localStorage.getItem("auth_token");
   if (!token || String(token).startsWith("offline_") || !localStorage.getItem("biz_user")) {
@@ -267,6 +296,42 @@ function isStaleRequestError(err) {
   return err?.name === "AbortError" || String(err?.message || "") === "STALE_REQUEST_IGNORED";
 }
 
+function isOfflineSession() {
+  const token = localStorage.getItem("auth_token") || "";
+  return !navigator.onLine || String(token).startsWith("offline_");
+}
+
+function useLocalOperationalData() {
+  return !ENABLE_OPERATIONAL_SERVER_SYNC || isOfflineSession();
+}
+
+async function queueOperationalSync(method, endpoint, data, description = "") {
+  if (!ENABLE_OPERATIONAL_SERVER_SYNC) return null;
+  return addToSyncQueue(method, endpoint, data, description);
+}
+
+function getSessionUserName() {
+  try {
+    const user = JSON.parse(localStorage.getItem("biz_user") || "{}");
+    return String(user.nome || user.email || "Operador").trim() || "Operador";
+  } catch (_) {
+    return "Operador";
+  }
+}
+
+function getSessionEmpresaId() {
+  try {
+    const user = JSON.parse(localStorage.getItem("biz_user") || "{}");
+    return user.empresa_id ?? null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function normalizeRecordId(id) {
+  return isOfflineId(id) ? String(id) : Number(id);
+}
+
 async function request(method, endpoint, data = null) {
   if (!navigator.onLine) {
     throw new Error("OFFLINE");
@@ -333,6 +398,7 @@ async function request(method, endpoint, data = null) {
 }
 
 async function loginOffline(email, password) {
+  await ensureWebApiReady();
   const usuarios = await getUsuariosOffline();
   const emailKey = String(email || "").toLowerCase().trim();
   const user = usuarios.find(
@@ -351,6 +417,7 @@ async function loginOffline(email, password) {
     JSON.stringify({ userId: user.id, role: user.role, empresaId: user.empresa_id })
   )}`;
   localStorage.setItem("auth_token", fakeToken);
+  localStorage.setItem("biz_user", JSON.stringify(user));
   return user;
 }
 
@@ -362,9 +429,10 @@ function mapProdutoRow(row) {
   const preco = Number(row.preco_venda ?? row.preco ?? 0);
   const preco_custo = Number(row.preco_custo ?? row.custo ?? 0);
   const qtdCx = Math.max(1, Number(row.qtd_por_caixa) || 1);
+  const id = isOfflineId(row.id) ? String(row.id) : Number(row.id);
   return {
     ...row,
-    id: Number(row.id),
+    id,
     nome: String(row.nome || "").trim() || "Produto",
     preco,
     preco_custo,
@@ -412,6 +480,37 @@ async function removeUsuarioOfflineEntry(id) {
   await saveUsuarios(filtered);
 }
 
+async function resolveUsuarioServerId(id) {
+  if (!isOfflineId(id)) return id;
+
+  const users = await getUsuariosOffline();
+  const offlineUser = users.find((user) => String(user.id) === String(id));
+  if (!offlineUser?.email) return id;
+
+  const emailKey = String(offlineUser.email).toLowerCase().trim();
+  const serverUser = users.find(
+    (user) =>
+      String(user.email || "").toLowerCase().trim() === emailKey && !isOfflineId(user.id)
+  );
+  return serverUser?.id ?? id;
+}
+
+async function usuarioEmailExists(email, ignoreId = null) {
+  const emailKey = String(email || "").toLowerCase().trim();
+  if (!emailKey) return false;
+  const users = await getUsuariosOffline();
+  return users.some(
+    (user) =>
+      String(user.email || "").toLowerCase().trim() === emailKey &&
+      String(user.id) !== String(ignoreId ?? "")
+  );
+}
+
+async function loadProdutosMerged() {
+  const rows = await getProdutosOffline();
+  return rows.map(mapProdutoRow);
+}
+
 // =============================================
 // API PÚBLICA (mesma interface do electron-bridge)
 // =============================================
@@ -437,6 +536,7 @@ export function createWebApi() {
           ...data.user,
           _offline_password_hash: password,
         });
+        localStorage.setItem("biz_user", JSON.stringify(data.user));
 
         return data.user;
       } catch (err) {
@@ -450,56 +550,82 @@ export function createWebApi() {
 
     // ===== PRODUTOS =====
     async getProdutos() {
+      await ensureWebApiReady();
+      if (useLocalOperationalData()) {
+        return loadProdutosMerged();
+      }
       try {
         const rows = await request("GET", "/produtos");
         const mapped = Array.isArray(rows) ? rows.map(mapProdutoRow) : [];
-        await saveProdutos(mapped); // Guardar offline
-        return mapped;
+        await saveProdutos(mapped);
+        return loadProdutosMerged();
       } catch (err) {
         if (isOfflineError(err)) {
           console.log("[WebBridge] Offline — usando produtos do IndexedDB");
-          const rows = await getProdutosOffline();
-          return rows.map(mapProdutoRow);
+          return loadProdutosMerged();
         }
         throw err;
       }
     },
 
     async addProduto(produto) {
+      await ensureWebApiReady();
+      const tempId = `offline_${Date.now()}`;
+      const offlineProduct = {
+        ...produto,
+        id: tempId,
+        empresa_id: produto.empresa_id ?? getSessionEmpresaId(),
+        _offline: true,
+      };
+
+      const saveOfflineProduct = async (notify = true) => {
+        await upsertProdutoOffline(offlineProduct);
+        if (notify && window.showNotificationWrapper) {
+          window.showNotificationWrapper(
+            "Produto guardado localmente. Será sincronizado quando houver internet.",
+            "warning"
+          );
+        }
+        return mapProdutoRow(offlineProduct);
+      };
+
+      if (useLocalOperationalData()) {
+        await queueOperationalSync("POST", "/produtos", produto, `Adicionar produto: ${produto.nome}`);
+        return saveOfflineProduct(false);
+      }
+
       try {
         const result = await request("POST", "/produtos", produto);
-        const list = await this.getProdutos();
-        if (result?.id != null) {
-          const found = list.find((p) => Number(p.id) === Number(result.id));
-          if (found) return found;
-        }
-        return mapProdutoRow(result?.nome ? result : { ...produto, id: result?.id });
+        const saved = await upsertProdutoOffline({
+          ...offlineProduct,
+          ...result,
+          id: result?.id ?? tempId,
+          _offline: false,
+        });
+        return mapProdutoRow(saved);
       } catch (err) {
         if (isOfflineError(err)) {
-          await addToSyncQueue("POST", "/produtos", produto, `Adicionar produto: ${produto.nome}`);
-          const tempProduct = { ...produto, id: `offline_${Date.now()}`, _offline: true };
-          const produtos = await getProdutosOffline();
-          await saveProdutos([...produtos, tempProduct]);
-          if (window.showNotificationWrapper) {
-            window.showNotificationWrapper(
-              "Produto guardado offline. Será sincronizado quando houver internet.",
-              "warning"
-            );
-          }
-          return tempProduct;
+          await queueOperationalSync("POST", "/produtos", produto, `Adicionar produto: ${produto.nome}`);
+          return saveOfflineProduct(false);
         }
         throw err;
       }
     },
 
     async atualizarProduto(id, dados) {
+      await ensureWebApiReady();
+      if (useLocalOperationalData()) {
+        await queueOperationalSync("PUT", `/produtos/${id}`, dados, `Atualizar produto ID ${id}`);
+        await updateProdutoOffline(id, dados);
+        return { ...dados, id };
+      }
       try {
         const result = await request("PUT", `/produtos/${id}`, dados);
         await updateProdutoOffline(id, dados);
         return result;
       } catch (err) {
         if (isOfflineError(err)) {
-          await addToSyncQueue("PUT", `/produtos/${id}`, dados, `Atualizar produto ID ${id}`);
+          await queueOperationalSync("PUT", `/produtos/${id}`, dados, `Atualizar produto ID ${id}`);
           await updateProdutoOffline(id, dados);
           return { ...dados, id };
         }
@@ -508,6 +634,13 @@ export function createWebApi() {
     },
 
     async deleteProduto({ id }) {
+      await ensureWebApiReady();
+      if (useLocalOperationalData()) {
+        await queueOperationalSync("DELETE", `/produtos/${id}`, {}, `Eliminar produto ID ${id}`);
+        const produtos = await getProdutosOffline();
+        await saveProdutos(produtos.filter((p) => String(p.id) !== String(id)));
+        return { success: true, _offline: true };
+      }
       try {
         const result = await request("DELETE", `/produtos/${id}`);
         const produtos = await getProdutosOffline();
@@ -515,9 +648,9 @@ export function createWebApi() {
         return result;
       } catch (err) {
         if (isOfflineError(err)) {
-          await addToSyncQueue("DELETE", `/produtos/${id}`, {}, `Eliminar produto ID ${id}`);
+          await queueOperationalSync("DELETE", `/produtos/${id}`, {}, `Eliminar produto ID ${id}`);
           const produtos = await getProdutosOffline();
-          await saveProdutos(produtos.filter((p) => Number(p.id) !== Number(id) && String(p.id) !== String(id)));
+          await saveProdutos(produtos.filter((p) => String(p.id) !== String(id)));
           return { success: true, _offline: true };
         }
         throw err;
@@ -526,6 +659,10 @@ export function createWebApi() {
 
     // ===== CATEGORIAS =====
     async getCategorias() {
+      await ensureWebApiReady();
+      if (useLocalOperationalData()) {
+        return getCategoriasOffline();
+      }
       try {
         const rows = await request("GET", "/categorias");
         const list = Array.isArray(rows) ? rows : [];
@@ -540,6 +677,14 @@ export function createWebApi() {
     },
 
     async addCategoria({ nome }) {
+      await ensureWebApiReady();
+      if (useLocalOperationalData()) {
+        await queueOperationalSync("POST", "/categorias", { nome }, `Adicionar categoria: ${nome}`);
+        const newCat = { id: `offline_${Date.now()}`, nome, _offline: true };
+        const cats = await getCategoriasOffline();
+        await saveCategorias([...cats, newCat]);
+        return newCat;
+      }
       try {
         const result = await request("POST", "/categorias", { nome });
         const cats = await getCategoriasOffline();
@@ -547,7 +692,7 @@ export function createWebApi() {
         return result;
       } catch (err) {
         if (isOfflineError(err)) {
-          await addToSyncQueue("POST", "/categorias", { nome }, `Adicionar categoria: ${nome}`);
+          await queueOperationalSync("POST", "/categorias", { nome }, `Adicionar categoria: ${nome}`);
           const newCat = { id: `offline_${Date.now()}`, nome, _offline: true };
           const cats = await getCategoriasOffline();
           await saveCategorias([...cats, newCat]);
@@ -559,6 +704,10 @@ export function createWebApi() {
 
     // ===== VENDAS =====
     async getVendas() {
+      await ensureWebApiReady();
+      if (useLocalOperationalData()) {
+        return getVendasOffline();
+      }
       try {
         const rows = await request("GET", "/vendas");
         const list = Array.isArray(rows) ? rows : [];
@@ -573,13 +722,21 @@ export function createWebApi() {
     },
 
     async registarVenda(venda) {
+      await ensureWebApiReady();
+      if (useLocalOperationalData()) {
+        const offlineVenda = await addVendaOffline(venda);
+        if (window.showNotificationWrapper) {
+          window.showNotificationWrapper("Venda registada localmente.", "success");
+        }
+        return offlineVenda;
+      }
       try {
         const result = await request("POST", "/vendas", venda);
         return result;
       } catch (err) {
         if (isOfflineError(err)) {
           console.log("[WebBridge] Venda offline — guardando localmente");
-          await addToSyncQueue("POST", "/vendas", venda, `Venda offline — Total: ${venda.total}`);
+          await queueOperationalSync("POST", "/vendas", venda, `Venda offline — Total: ${venda.total}`);
           const offlineVenda = await addVendaOffline(venda);
           if (window.showNotificationWrapper) {
             window.showNotificationWrapper("Venda guardada offline. Será sincronizada com o servidor quando houver internet.", "warning");
@@ -591,11 +748,16 @@ export function createWebApi() {
     },
 
     async atualizarPagamentoVenda(id, dados) {
+      await ensureWebApiReady();
+      if (useLocalOperationalData()) {
+        await queueOperationalSync("PUT", `/vendas/${id}/pagamento`, dados, `Atualizar pagamento venda ${id}`);
+        return { success: true, _offline: true };
+      }
       try {
         return await request("PUT", `/vendas/${id}/pagamento`, dados);
       } catch (err) {
         if (isOfflineError(err)) {
-          await addToSyncQueue("PUT", `/vendas/${id}/pagamento`, dados, `Atualizar pagamento venda ${id}`);
+          await queueOperationalSync("PUT", `/vendas/${id}/pagamento`, dados, `Atualizar pagamento venda ${id}`);
           return { success: true, _offline: true };
         }
         throw err;
@@ -604,6 +766,10 @@ export function createWebApi() {
 
     // ===== MOVIMENTAÇÕES =====
     async getMovimentos() {
+      await ensureWebApiReady();
+      if (useLocalOperationalData()) {
+        return getMovimentosOffline();
+      }
       try {
         const rows = await request("GET", "/movimentacoes");
         const list = Array.isArray(rows) ? rows : [];
@@ -618,11 +784,16 @@ export function createWebApi() {
     },
 
     async addMovimento(movimento) {
+      await ensureWebApiReady();
+      if (useLocalOperationalData()) {
+        await queueOperationalSync("POST", "/movimentacoes", movimento, "Movimento de stock offline");
+        return addMovimentoOffline(movimento);
+      }
       try {
         return await request("POST", "/movimentacoes", movimento);
       } catch (err) {
         if (isOfflineError(err)) {
-          await addToSyncQueue("POST", "/movimentacoes", movimento, `Movimento de stock offline`);
+          await queueOperationalSync("POST", "/movimentacoes", movimento, `Movimento de stock offline`);
           return addMovimentoOffline(movimento);
         }
         throw err;
@@ -631,6 +802,10 @@ export function createWebApi() {
 
     // ===== RESERVAS =====
     async getReservas() {
+      await ensureWebApiReady();
+      if (useLocalOperationalData()) {
+        return getReservasOffline();
+      }
       try {
         const rows = await request("GET", "/reservas");
         const list = Array.isArray(rows) ? rows : [];
@@ -645,23 +820,33 @@ export function createWebApi() {
     },
 
     async addReserva(dados) {
+      await ensureWebApiReady();
+      if (useLocalOperationalData()) {
+        await queueOperationalSync("POST", "/reservas", dados, "Reserva offline");
+        return addReservaOffline(dados);
+      }
       try {
         return await request("POST", "/reservas", dados);
       } catch (err) {
         if (isOfflineError(err)) {
-          await addToSyncQueue("POST", "/reservas", dados, `Reserva offline`);
-          return { ...dados, id: `offline_${Date.now()}`, _offline: true };
+          await queueOperationalSync("POST", "/reservas", dados, `Reserva offline`);
+          return addReservaOffline(dados);
         }
         throw err;
       }
     },
 
     async atualizarStatusReserva(id, status) {
+      await ensureWebApiReady();
+      if (useLocalOperationalData()) {
+        await queueOperationalSync("PUT", `/reservas/${id}/status`, { status }, `Atualizar reserva ${id}`);
+        return { success: true, _offline: true };
+      }
       try {
         return await request("PUT", `/reservas/${id}/status`, { status });
       } catch (err) {
         if (isOfflineError(err)) {
-          await addToSyncQueue("PUT", `/reservas/${id}/status`, { status }, `Atualizar reserva ${id}`);
+          await queueOperationalSync("PUT", `/reservas/${id}/status`, { status }, `Atualizar reserva ${id}`);
           return { success: true, _offline: true };
         }
         throw err;
@@ -670,11 +855,15 @@ export function createWebApi() {
 
     // ===== UTILIZADORES =====
     async getUsuarios() {
+      await ensureWebApiReady();
+      if (useLocalOperationalData()) {
+        return getUsuariosOffline();
+      }
       try {
         const rows = await request("GET", "/usuarios");
         const list = Array.isArray(rows) ? rows : [];
         await saveUsuarios(list);
-        return list;
+        return getUsuariosOffline();
       } catch (err) {
         if (isOfflineError(err)) {
           return getUsuariosOffline();
@@ -684,54 +873,118 @@ export function createWebApi() {
     },
 
     async addUsuario(dados) {
+      await ensureWebApiReady();
+
+      if (await usuarioEmailExists(dados.email)) {
+        throw new Error("Já existe um utilizador com este email.");
+      }
+
+      const tempId = `offline_${Date.now()}`;
+      const offlineUser = {
+        ...dados,
+        id: tempId,
+        ativo: dados.ativo ?? true,
+        empresa_id: dados.empresa_id ?? getSessionEmpresaId(),
+        _offline: true,
+        _offline_password_hash: dados.senha,
+      };
+
+      const saveOfflineUser = async (notify = true) => {
+        await upsertUsuarioList([offlineUser]);
+        if (notify && window.showNotificationWrapper) {
+          window.showNotificationWrapper(
+            "Funcionário guardado localmente. Será sincronizado quando houver internet.",
+            "warning"
+          );
+        }
+        return offlineUser;
+      };
+
+      if (useLocalOperationalData()) {
+        await queueOperationalSync("POST", "/usuarios", dados, "Adicionar utilizador");
+        return saveOfflineUser(false);
+      }
+
       try {
         const created = await request("POST", "/usuarios", dados);
-        if (created?.email) {
-          await upsertUsuarioList([created]);
-        }
-        return created;
+        await upsertUsuarioList([
+          {
+            ...offlineUser,
+            ...created,
+            id: created?.id ?? tempId,
+            _offline: false,
+          },
+        ]);
+        const users = await getUsuariosOffline();
+        return (
+          users.find(
+            (user) =>
+              Number(user.id) === Number(created?.id) ||
+              String(user.email || "").toLowerCase().trim() ===
+                String(dados.email || "").toLowerCase().trim()
+          ) || { ...dados, ...created }
+        );
       } catch (err) {
         if (isOfflineError(err)) {
-          await addToSyncQueue("POST", "/usuarios", dados, `Adicionar utilizador`);
-          const offlineUser = {
-            ...dados,
-            id: `offline_${Date.now()}`,
-            ativo: dados.ativo ?? true,
-            _offline: true,
-            _offline_password_hash: dados.senha,
-          };
-          await upsertUsuarioList([offlineUser]);
-          return offlineUser;
+          await queueOperationalSync("POST", "/usuarios", dados, "Adicionar utilizador");
+          return saveOfflineUser(false);
         }
         throw err;
       }
     },
 
     async updateUsuario(id, dados) {
+      await ensureWebApiReady();
+      const localUpdated = await patchUsuarioOffline(id, dados);
+
+      if (useLocalOperationalData()) {
+        await queueOperationalSync("PUT", `/usuarios/${id}`, dados, `Atualizar utilizador ${id}`);
+        return localUpdated;
+      }
+
       try {
-        const updated = await request("PUT", `/usuarios/${id}`, dados);
-        await upsertUsuarioList([{ ...dados, ...updated, id }]);
-        return updated;
+        const targetId = await resolveUsuarioServerId(id);
+        if (isOfflineId(targetId)) {
+          await queueOperationalSync("PUT", `/usuarios/${id}`, dados, `Atualizar utilizador ${id}`);
+          return localUpdated;
+        }
+
+        const updated = await request("PUT", `/usuarios/${targetId}`, dados);
+        if (String(targetId) !== String(id)) {
+          await patchUsuarioOffline(id, { ...dados, ...updated, id: targetId, _offline: false });
+          await removeUsuarioOfflineEntry(id);
+        } else {
+          await patchUsuarioOffline(targetId, { ...dados, ...updated, _offline: false });
+        }
+        return { ...localUpdated, ...updated, id: targetId };
       } catch (err) {
         if (isOfflineError(err)) {
-          await addToSyncQueue("PUT", `/usuarios/${id}`, dados, `Atualizar utilizador ${id}`);
-          const offlineUser = { ...dados, id, _offline: true };
-          await upsertUsuarioList([offlineUser]);
-          return offlineUser;
+          await queueOperationalSync("PUT", `/usuarios/${id}`, dados, `Atualizar utilizador ${id}`);
+          return localUpdated;
         }
         throw err;
       }
     },
 
     async deleteUsuario(id) {
+      await ensureWebApiReady();
+      await removeUsuarioOfflineEntry(id);
+
+      if (useLocalOperationalData()) {
+        await queueOperationalSync("DELETE", `/usuarios/${id}`, {}, `Eliminar utilizador ${id}`);
+        return { success: true, _offline: true };
+      }
+
       try {
-        const result = await request("DELETE", `/usuarios/${id}`);
-        await removeUsuarioOfflineEntry(id);
-        return result;
+        const targetId = await resolveUsuarioServerId(id);
+        if (isOfflineId(targetId)) {
+          await queueOperationalSync("DELETE", `/usuarios/${id}`, {}, `Eliminar utilizador ${id}`);
+          return { success: true, _offline: true };
+        }
+        return await request("DELETE", `/usuarios/${targetId}`);
       } catch (err) {
         if (isOfflineError(err)) {
-          await addToSyncQueue("DELETE", `/usuarios/${id}`, {}, `Eliminar utilizador ${id}`);
-          await removeUsuarioOfflineEntry(id);
+          await queueOperationalSync("DELETE", `/usuarios/${id}`, {}, `Eliminar utilizador ${id}`);
           return { success: true, _offline: true };
         }
         throw err;
@@ -744,6 +997,10 @@ export function createWebApi() {
 
     // ===== EMPRESA =====
     async getEmpresa() {
+      await ensureWebApiReady();
+      if (useLocalOperationalData()) {
+        return getEmpresaOffline();
+      }
       try {
         const data = await request("GET", "/empresa");
         await saveEmpresa(data);
@@ -757,13 +1014,19 @@ export function createWebApi() {
     },
 
     async atualizarEmpresa(dados) {
+      await ensureWebApiReady();
+      if (useLocalOperationalData()) {
+        await queueOperationalSync("PUT", "/empresa", dados, "Atualizar dados da empresa");
+        await saveEmpresa({ ...dados, id: dados.id || 1 });
+        return { ...dados, _offline: true };
+      }
       try {
         const result = await request("PUT", "/empresa", dados);
         await saveEmpresa({ ...dados, id: dados.id || 1 });
         return result;
       } catch (err) {
         if (isOfflineError(err)) {
-          await addToSyncQueue("PUT", "/empresa", dados, `Atualizar dados da empresa`);
+          await queueOperationalSync("PUT", "/empresa", dados, `Atualizar dados da empresa`);
           await saveEmpresa({ ...dados, id: dados.id || 1 });
           return { ...dados, _offline: true };
         }
@@ -773,58 +1036,103 @@ export function createWebApi() {
 
     // ===== CAIXA =====
     async getCaixaAtual() {
+      await ensureWebApiReady();
+      if (useLocalOperationalData()) {
+        return getCaixaAtualOffline();
+      }
       try {
         return await request("GET", "/caixas/atual");
       } catch (err) {
         if (isOfflineError(err)) {
-          return null; // Sem caixa disponível offline
+          return getCaixaAtualOffline();
         }
         throw err;
       }
     },
 
     async abrirCaixa(valorInicial) {
+      await ensureWebApiReady();
+      if (useLocalOperationalData()) {
+        await queueOperationalSync("POST", "/caixas/abrir", { valor_inicial: valorInicial }, "Abrir caixa");
+        return abrirCaixaOffline(valorInicial, getSessionUserName());
+      }
       try {
         return await request("POST", "/caixas/abrir", { valor_inicial: valorInicial });
       } catch (err) {
         if (isOfflineError(err)) {
-          await addToSyncQueue("POST", "/caixas/abrir", { valor_inicial: valorInicial }, `Abrir caixa`);
-          return { id: `offline_${Date.now()}`, valor_inicial: valorInicial, _offline: true };
+          await queueOperationalSync("POST", "/caixas/abrir", { valor_inicial: valorInicial }, `Abrir caixa`);
+          return abrirCaixaOffline(valorInicial, getSessionUserName());
         }
         throw err;
       }
     },
 
     async reabrirCaixa(id) {
+      await ensureWebApiReady();
+      if (useLocalOperationalData()) {
+        await queueOperationalSync("POST", "/caixas/reabrir", { id }, `Reabrir caixa ${id}`);
+        return reabrirCaixaOffline(id);
+      }
       try {
         return await request("POST", "/caixas/reabrir", { id });
       } catch (err) {
         if (isOfflineError(err)) {
-          await addToSyncQueue("POST", "/caixas/reabrir", { id }, `Reabrir caixa ${id}`);
-          return { success: true, _offline: true };
+          await queueOperationalSync("POST", "/caixas/reabrir", { id }, `Reabrir caixa ${id}`);
+          return reabrirCaixaOffline(id);
         }
         throw err;
       }
     },
 
     async fecharCaixa(id, valorFechamento, observacoes) {
+      await ensureWebApiReady();
+      if (useLocalOperationalData()) {
+        const caixa = await getCaixaAtualOffline();
+        const vendas = await getVendasOffline();
+        const dinheiro = vendas
+          .filter((v) => String(v.caixa_id) === String(id) && (v.metodo_pagamento || "dinheiro") === "dinheiro")
+          .reduce((sum, v) => sum + Number(v.total || 0), 0);
+        const valorEsperado = Number(caixa?.valor_inicial || 0) + dinheiro;
+        await queueOperationalSync(
+          "POST",
+          "/caixas/fechar",
+          { id, valor_fechamento: valorFechamento, observacoes },
+          `Fechar caixa ${id}`
+        );
+        return fecharCaixaOffline(id, valorFechamento, observacoes, valorEsperado);
+      }
       try {
         return await request("POST", "/caixas/fechar", { id, valor_fechamento: valorFechamento, observacoes });
       } catch (err) {
         if (isOfflineError(err)) {
-          await addToSyncQueue("POST", "/caixas/fechar", { id, valor_fechamento: valorFechamento, observacoes }, `Fechar caixa ${id}`);
-          return { success: true, _offline: true };
+          const caixa = await getCaixaAtualOffline();
+          const vendas = await getVendasOffline();
+          const dinheiro = vendas
+            .filter((v) => String(v.caixa_id) === String(id) && (v.metodo_pagamento || "dinheiro") === "dinheiro")
+            .reduce((sum, v) => sum + Number(v.total || 0), 0);
+          const valorEsperado = Number(caixa?.valor_inicial || 0) + dinheiro;
+          await queueOperationalSync(
+            "POST",
+            "/caixas/fechar",
+            { id, valor_fechamento: valorFechamento, observacoes },
+            `Fechar caixa ${id}`
+          );
+          return fecharCaixaOffline(id, valorFechamento, observacoes, valorEsperado);
         }
         throw err;
       }
     },
 
     async getHistoricoCaixas() {
+      await ensureWebApiReady();
+      if (useLocalOperationalData()) {
+        return getHistoricoCaixasOffline();
+      }
       try {
         return await request("GET", "/caixas/historico");
       } catch (err) {
         if (isOfflineError(err)) {
-          return [];
+          return getHistoricoCaixasOffline();
         }
         throw err;
       }
@@ -832,6 +1140,10 @@ export function createWebApi() {
 
     // ===== FINANCEIRO =====
     async getFinanceiro() {
+      await ensureWebApiReady();
+      if (useLocalOperationalData()) {
+        return getFinanceiroOffline();
+      }
       try {
         const rows = await request("GET", "/financeiro");
         const list = Array.isArray(rows) ? rows : [];
@@ -846,12 +1158,17 @@ export function createWebApi() {
     },
 
     async addFinanceiro(dados) {
+      await ensureWebApiReady();
+      if (useLocalOperationalData()) {
+        await queueOperationalSync("POST", "/financeiro", dados, "Lançamento financeiro offline");
+        return addFinanceiroOffline(dados);
+      }
       try {
         return await request("POST", "/financeiro", dados);
       } catch (err) {
         if (isOfflineError(err)) {
-          await addToSyncQueue("POST", "/financeiro", dados, `Lançamento financeiro offline`);
-          return { ...dados, id: `offline_${Date.now()}`, _offline: true };
+          await queueOperationalSync("POST", "/financeiro", dados, `Lançamento financeiro offline`);
+          return addFinanceiroOffline(dados);
         }
         throw err;
       }
@@ -859,6 +1176,10 @@ export function createWebApi() {
 
     // ===== DASHBOARD =====
     async getDashboardStats() {
+      await ensureWebApiReady();
+      if (useLocalOperationalData()) {
+        return getDashboardStatsOffline();
+      }
       try {
         return await request("GET", "/dashboard/stats");
       } catch (err) {

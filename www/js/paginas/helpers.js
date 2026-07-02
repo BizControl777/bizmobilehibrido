@@ -1,4 +1,4 @@
-import { fmt, round2 } from "../utils.js";
+import { fmt, round2, printHtml } from "../utils.js";
 import { calcularLucro, safeNum } from "../produtos-calc.js";
 import {
   buildCartItem,
@@ -198,15 +198,9 @@ window.printLastReceiptWrapper = function () {
     showNotification("Nenhum recibo disponível.", "warning");
     return;
   }
-  const win = window.open("", "_blank");
-  if (!win) {
-    showNotification("Permita pop-ups para imprimir o recibo.", "error");
-    return;
+  if (!printHtml(renderReceiptHtml(LAST_RECEIPT), "Recibo")) {
+    showNotification("Não foi possível abrir a impressão do recibo.", "error");
   }
-  win.document.write(renderReceiptHtml(LAST_RECEIPT));
-  win.document.close();
-  win.focus();
-  win.print();
 };
 
 window.updatePaymentFieldsWrapper = function () {
