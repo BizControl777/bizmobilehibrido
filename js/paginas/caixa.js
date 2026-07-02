@@ -91,7 +91,7 @@ function renderOpcoesAbertura(el, ultimoCaixa) {
       <div class="page-title"><i class="fa-solid fa-cash-register" style="margin-right:8px"></i> Gestão de Turno</div>
       <div class="page-sub">O que deseja fazer agora?</div>
     </div>
-    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-width: 800px; margin: 20px auto;">
+    <div class="caixa-opcoes-grid">
       <div class="card" style="border-top: 4px solid var(--accent2); text-align: center;">
         <div style="font-size: 30px; color: var(--accent2); margin-bottom: 15px;"><i class="fa-solid fa-rotate-left"></i></div>
         <h3>Reabrir Anterior</h3>
@@ -149,7 +149,7 @@ async function renderDashboardCaixa(el) {
       <div class="page-sub">Aberto em ${new Date(caixa.aberto_em).toLocaleString()} por ${caixa.operador_abertura || 'Operador'}</div>
     </div>
 
-    <div class="stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 25px;">
+    <div class="stats-grid">
       <div class="stat-card">
         <div class="stat-label">Valor Inicial</div>
         <div class="stat-value">${fmt(caixa.valor_inicial)}</div>
@@ -168,7 +168,7 @@ async function renderDashboardCaixa(el) {
       </div>
     </div>
 
-    <div style="display: grid; grid-template-columns: ${STATE.role === 'vendedor' ? '1fr 350px' : '1fr'}; gap: 20px; align-items: start;">
+    <div class="caixa-dashboard-grid${STATE.role === "vendedor" ? " has-close-panel" : ""}">
       <div class="card">
         <div class="card-title">Resumo por Método</div>
         <div class="table-wrap">

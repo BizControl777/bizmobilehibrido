@@ -20,6 +20,64 @@ const DB_NAME = "bizcontrol_offline";
 const DB_VERSION = 1;
 
 let _db = null;
+const MIRRORED_STORES = new Set(["produtos", "categorias", "usuarios", "empresa"]);
+const MIRROR_PREFIX = "biz_offline_mirror:";
+
+function canUseLocalStorage() {
+  try {
+    return typeof localStorage !== "undefined";
+  } catch (_) {
+    return false;
+  }
+}
+
+function getMirrorKey(storeName) {
+  return `${MIRROR_PREFIX}${storeName}`;
+}
+
+function writeMirror(storeName, data) {
+  if (!MIRRORED_STORES.has(storeName) || !canUseLocalStorage()) return;
+  try {
+    localStorage.setItem(getMirrorKey(storeName), JSON.stringify(data));
+  } catch (err) {
+    console.warn(`[OfflineDB] Não foi possível espelhar ${storeName} no localStorage:`, err);
+  }
+}
+
+function readMirror(storeName) {
+  if (!MIRRORED_STORES.has(storeName) || !canUseLocalStorage()) return [];
+  try {
+    const raw = localStorage.getItem(getMirrorKey(storeName));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (storeName === "empresa") {
+      return parsed ? [parsed] : [];
+    }
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (err) {
+    console.warn(`[OfflineDB] Não foi possível ler espelho local de ${storeName}:`, err);
+    return [];
+  }
+}
+
+async function syncMirrorFromStore(storeName) {
+  if (!MIRRORED_STORES.has(storeName)) return;
+  const rows = await txGetAll(storeName);
+  writeMirror(storeName, storeName === "empresa" ? rows[0] || null : rows);
+}
+
+async function restoreMirroredStores() {
+  for (const storeName of MIRRORED_STORES) {
+    const existing = await txGetAll(storeName);
+    if (existing.length > 0) continue;
+    const mirrored = readMirror(storeName);
+    if (!mirrored.length) continue;
+    for (const row of mirrored) {
+      await txPut(storeName, row);
+    }
+    console.log(`[OfflineDB] ${mirrored.length} registos restaurados do espelho local em ${storeName}.`);
+  }
+}
 
 // =============================================
 // INICIALIZAÇÃO
@@ -104,10 +162,15 @@ export async function initOfflineDB() {
       console.log("[OfflineDB] Schema criado com sucesso.");
     };
 
-    req.onsuccess = (event) => {
-      _db = event.target.result;
-      console.log("[OfflineDB] Base de dados iniciada.");
-      resolve(_db);
+    req.onsuccess = async (event) => {
+      try {
+        _db = event.target.result;
+        await restoreMirroredStores();
+        console.log("[OfflineDB] Base de dados iniciada.");
+        resolve(_db);
+      } catch (err) {
+        reject(err);
+      }
     };
 
     req.onerror = (event) => {
@@ -185,11 +248,16 @@ function txClear(storeName) {
 // =============================================
 
 export async function saveProdutos(produtos) {
+  const offlineProdutos = (await txGetAll("produtos")).filter((p) => p?._offline);
   await txClear("produtos");
   for (const p of produtos) {
     await txPut("produtos", p);
   }
+  for (const p of offlineProdutos) {
+    await txPut("produtos", p);
+  }
   await setMeta("produtos_sync", new Date().toISOString());
+  await syncMirrorFromStore("produtos");
   console.log(`[OfflineDB] ${produtos.length} produtos guardados.`);
 }
 
@@ -201,6 +269,7 @@ export async function updateProdutoOffline(id, dados) {
   const existing = await txGet("produtos", id);
   if (existing) {
     await txPut("produtos", { ...existing, ...dados });
+    await syncMirrorFromStore("produtos");
   }
 }
 
@@ -213,6 +282,7 @@ export async function saveCategorias(categorias) {
   for (const c of categorias) {
     await txPut("categorias", c);
   }
+  await syncMirrorFromStore("categorias");
 }
 
 export async function getCategoriasOffline() {
@@ -311,12 +381,39 @@ function dedupeUsuariosByEmail(usuarios) {
   return Array.from(map.values());
 }
 
+function mergeUsuarioRecords(serverUsers, localUsers) {
+  const map = new Map();
+
+  for (const local of Array.isArray(localUsers) ? localUsers : []) {
+    if (!local?.email) continue;
+    const key = String(local.email).toLowerCase().trim();
+    map.set(key, { ...local });
+  }
+
+  for (const server of Array.isArray(serverUsers) ? serverUsers : []) {
+    if (!server?.email) continue;
+    const key = String(server.email).toLowerCase().trim();
+    const existing = map.get(key) || {};
+    map.set(key, {
+      ...existing,
+      ...server,
+      _offline_password_hash: existing._offline_password_hash || server._offline_password_hash,
+      _offline: existing._offline && !server.id ? true : false,
+    });
+  }
+
+  return Array.from(map.values());
+}
+
 export async function saveUsuarios(usuarios) {
-  const deduped = dedupeUsuariosByEmail(Array.isArray(usuarios) ? usuarios : []);
+  const localUsuarios = await txGetAll("usuarios");
+  const merged = mergeUsuarioRecords(usuarios, localUsuarios);
+  const deduped = dedupeUsuariosByEmail(merged);
   await txClear("usuarios");
   for (const u of deduped) {
     await txPut("usuarios", u);
   }
+  await syncMirrorFromStore("usuarios");
 }
 
 export async function upsertUsuarioOffline(user) {
@@ -345,6 +442,7 @@ export async function getUsuariosOffline() {
 export async function saveEmpresa(empresa) {
   if (!empresa) return;
   await txPut("empresa", { ...empresa, id: empresa.id || 1 });
+  await syncMirrorFromStore("empresa");
 }
 
 export async function getEmpresaOffline() {

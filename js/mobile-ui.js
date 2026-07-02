@@ -18,6 +18,7 @@ export function initMobileUI() {
   wireGestures();
   wireWindowResize();
   injectMobileCSS();
+  initResponsiveTables();
 
   console.log("[MobileUI] Inicializado.");
 }
@@ -107,6 +108,58 @@ export function onNavigateMobile() {
   if (window.innerWidth <= 768) {
     closeSidebar();
   }
+  enhanceResponsiveTables();
+}
+
+// =============================================
+// TABELAS RESPONSIVAS (cartões no mobile)
+// =============================================
+
+let _tableObserver = null;
+let _tableMutationTimer = null;
+
+function applyTableLabels(table) {
+  const headers = Array.from(table.querySelectorAll("thead th")).map((th) =>
+    th.textContent.replace(/\s+/g, " ").trim()
+  );
+
+  table.querySelectorAll("tbody tr").forEach((row) => {
+    row.querySelectorAll("td").forEach((cell, index) => {
+      const label = headers[index] || "";
+      if (label) {
+        cell.setAttribute("data-label", label);
+        cell.classList.remove("table-actions-cell");
+      } else if (cell.querySelector("button, .btn, a")) {
+        cell.removeAttribute("data-label");
+        cell.classList.add("table-actions-cell");
+      } else {
+        cell.removeAttribute("data-label");
+        cell.classList.remove("table-actions-cell");
+      }
+    });
+  });
+}
+
+export function enhanceResponsiveTables(root) {
+  const scope = root || document.getElementById("content-area") || document;
+  scope.querySelectorAll(".table-wrap table").forEach(applyTableLabels);
+}
+
+function initResponsiveTables() {
+  enhanceResponsiveTables();
+  window.addEventListener("resize", () => {
+    clearTimeout(_tableMutationTimer);
+    _tableMutationTimer = setTimeout(() => enhanceResponsiveTables(), 150);
+  });
+
+  const contentArea = document.getElementById("content-area");
+  if (!contentArea || _tableObserver) return;
+
+  _tableObserver = new MutationObserver(() => {
+    clearTimeout(_tableMutationTimer);
+    _tableMutationTimer = setTimeout(() => enhanceResponsiveTables(contentArea), 80);
+  });
+  _tableObserver.observe(contentArea, { childList: true, subtree: true });
 }
 
 // =============================================

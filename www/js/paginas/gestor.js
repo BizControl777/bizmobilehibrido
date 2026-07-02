@@ -1495,7 +1495,7 @@ export function renderHistoricoVendas(el) {
           <label>Data final</label>
           <input type="date" id="historico-filter-to" />
         </div>
-        <div class="field" style="flex:1; min-width:220px;">
+        <div class="field field-grow">
           <label>Buscar vendedor</label>
           <input type="text" id="historico-filter-search" placeholder="Nome do vendedor" />
         </div>

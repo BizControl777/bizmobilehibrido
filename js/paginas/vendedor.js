@@ -1015,7 +1015,7 @@ export async function renderReservar(el) {
       <div class="page-title"><i class="fa-solid fa-clipboard" style="margin-right:8px"></i> Reservar Produtos</div>
       <div class="page-sub">Acumular material para um cliente</div>
     </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start">
+    <div class="layout-grid-2">
       <div class="card">
         <div class="card-title" style="margin-bottom:16px">Nova Reserva</div>
         <div class="form-row"><div class="field"><label>Nome do Titular</label><input id="r-nome" placeholder="Nome completo"/></div></div>

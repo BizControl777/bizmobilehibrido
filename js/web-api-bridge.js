@@ -388,6 +388,30 @@ function mapProdutoRow(row) {
   };
 }
 
+async function upsertUsuarioList(records) {
+  const current = await getUsuariosOffline();
+  const byEmail = new Map(
+    current
+      .filter((user) => user?.email)
+      .map((user) => [String(user.email).toLowerCase().trim(), user])
+  );
+
+  for (const record of records) {
+    if (!record?.email) continue;
+    const key = String(record.email).toLowerCase().trim();
+    const existing = byEmail.get(key) || {};
+    byEmail.set(key, { ...existing, ...record });
+  }
+
+  await saveUsuarios(Array.from(byEmail.values()));
+}
+
+async function removeUsuarioOfflineEntry(id) {
+  const users = await getUsuariosOffline();
+  const filtered = users.filter((user) => Number(user.id) !== Number(id) && String(user.id) !== String(id));
+  await saveUsuarios(filtered);
+}
+
 // =============================================
 // API PÚBLICA (mesma interface do electron-bridge)
 // =============================================
@@ -429,7 +453,7 @@ export function createWebApi() {
       try {
         const rows = await request("GET", "/produtos");
         const mapped = Array.isArray(rows) ? rows.map(mapProdutoRow) : [];
-        await saveProdutos(rows); // Guardar offline
+        await saveProdutos(mapped); // Guardar offline
         return mapped;
       } catch (err) {
         if (isOfflineError(err)) {
@@ -661,11 +685,23 @@ export function createWebApi() {
 
     async addUsuario(dados) {
       try {
-        return await request("POST", "/usuarios", dados);
+        const created = await request("POST", "/usuarios", dados);
+        if (created?.email) {
+          await upsertUsuarioList([created]);
+        }
+        return created;
       } catch (err) {
         if (isOfflineError(err)) {
           await addToSyncQueue("POST", "/usuarios", dados, `Adicionar utilizador`);
-          return { ...dados, id: `offline_${Date.now()}`, _offline: true };
+          const offlineUser = {
+            ...dados,
+            id: `offline_${Date.now()}`,
+            ativo: dados.ativo ?? true,
+            _offline: true,
+            _offline_password_hash: dados.senha,
+          };
+          await upsertUsuarioList([offlineUser]);
+          return offlineUser;
         }
         throw err;
       }
@@ -673,11 +709,15 @@ export function createWebApi() {
 
     async updateUsuario(id, dados) {
       try {
-        return await request("PUT", `/usuarios/${id}`, dados);
+        const updated = await request("PUT", `/usuarios/${id}`, dados);
+        await upsertUsuarioList([{ ...dados, ...updated, id }]);
+        return updated;
       } catch (err) {
         if (isOfflineError(err)) {
           await addToSyncQueue("PUT", `/usuarios/${id}`, dados, `Atualizar utilizador ${id}`);
-          return { ...dados, id };
+          const offlineUser = { ...dados, id, _offline: true };
+          await upsertUsuarioList([offlineUser]);
+          return offlineUser;
         }
         throw err;
       }
@@ -685,10 +725,13 @@ export function createWebApi() {
 
     async deleteUsuario(id) {
       try {
-        return await request("DELETE", `/usuarios/${id}`);
+        const result = await request("DELETE", `/usuarios/${id}`);
+        await removeUsuarioOfflineEntry(id);
+        return result;
       } catch (err) {
         if (isOfflineError(err)) {
           await addToSyncQueue("DELETE", `/usuarios/${id}`, {}, `Eliminar utilizador ${id}`);
+          await removeUsuarioOfflineEntry(id);
           return { success: true, _offline: true };
         }
         throw err;
