@@ -177,26 +177,6 @@ function renderSuspendedCarts() {
     .join("");
 }
 
-function renderQuickProducts() {
-  const counts = new Map();
-  (currentVendas || []).forEach((v) => {
-    (v.produtos || []).forEach((p) => counts.set(p.nome, (counts.get(p.nome) || 0) + Number(p.qty || 1)));
-  });
-  const products = [...currentProdutos]
-    .filter((p) => p.stock > 0)
-    .sort((a, b) => (counts.get(b.nome) || 0) - (counts.get(a.nome) || 0) || b.stock - a.stock)
-    .slice(0, 6);
-  if (!products.length) return "";
-  return `
-    <div class="quick-products">
-      ${products
-        .map(
-          (p) =>
-            `<button type="button" class="quick-product-btn" onclick="window.addToCartWrapper(${p.id})">${p.icon || ""}<span>${p.nome}</span></button>`
-        )
-        .join("")}
-    </div>`;
-}
 
 function salesToday() {
   const today = todayKey();
@@ -212,7 +192,7 @@ function salesByPayment(rows = salesToday()) {
 }
 
 function renderCashSummary() {
-  const session = STATE.caixa;
+  const session = window.STATE?.caixa;
   const isAberto = session && session.status === "aberto";
 
   if (!isAberto) {
@@ -405,7 +385,6 @@ export function renderVender(el) {
             </div>
           </div>
         </div>
-        ${renderQuickProducts()}
         <div class="cat-filters" id="cat-filters">
           <button type="button" class="btn btn-blue btn-sm cat-btn active" data-cat="Todos">Todos</button>
           ${categorias
@@ -614,8 +593,8 @@ function renderProdGrid(cat) {
 
   grid.querySelectorAll(".product-card:not(.out-of-stock)").forEach((card) => {
     const handler = () => {
-      const id = Number(card.dataset.id);
-      if (Number.isFinite(id)) window.addToCartWrapper(id);
+      const id = card.dataset.id;
+      if (id) window.addToCartWrapper(id);
     };
     card.addEventListener("click", handler);
     card.addEventListener("keydown", (e) => {
@@ -644,7 +623,8 @@ window.filterCat = function (cat, btn) {
 };
 
 window.addToCartWrapper = function (id) {
-  const produto = currentProdutos.find(p => p.id === id);
+  const pid = normalizeId(id);
+  const produto = currentProdutos.find((p) => normalizeId(p.id) === pid);
   if (produto && produto.data_validade) {
     const statusVal = getExpirationStatus(produto.data_validade);
     if (statusVal.color === "red") {
@@ -1034,7 +1014,7 @@ export async function renderReservar(el) {
       <div class="card">
         <div class="card-title" style="margin-bottom:16px">Reservas Activas</div>
         <div id="reservas-ativas-list">
-          ${currentReservas.filter((r) => r.status === "Activa")
+          ${currentReservas.filter((r) => r.status === "Activa" || !r.status)
             .map(
               (r) => `
             <div style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--sm-r);padding:14px;margin-bottom:10px">
@@ -1044,8 +1024,8 @@ export async function renderReservar(el) {
               <div style="font-size:12px;color:var(--text2)">BI: ${escapeHtml(r.bi || "—")} • ${String(r.criado_em).split(" ")[0]}</div>
               <div style="margin-top:8px;font-size:13px">${escapeHtml(r.produto_nome)} x${r.quantidade}</div>
               <div style="display:flex; gap: 8px; margin-top: 12px;">
-                <button class="btn btn-sm btn-green" onclick="window.alterarStatusReservaWrapper(${r.id}, 'Levantada')"><i class="fa-solid fa-check" style="margin-right:6px"></i> Levantar</button>
-                <button class="btn btn-sm btn-red" onclick="window.alterarStatusReservaWrapper(${r.id}, 'Cancelada')"><i class="fa-solid fa-xmark" style="margin-right:6px"></i> Cancelar</button>
+                <button class="btn btn-sm btn-green" onclick="window.alterarStatusReservaWrapper(${jsId(r.id)}, 'Levantada')"><i class="fa-solid fa-check" style="margin-right:6px"></i> Levantar</button>
+                <button class="btn btn-sm btn-red" onclick="window.alterarStatusReservaWrapper(${jsId(r.id)}, 'Cancelada')"><i class="fa-solid fa-xmark" style="margin-right:6px"></i> Cancelar</button>
               </div>
             </div>
           `
@@ -1060,7 +1040,8 @@ export async function renderReservar(el) {
 window.criarReservaWrapper = async function () {
   const nome = document.getElementById("r-nome").value.trim();
   const bi = document.getElementById("r-bi").value.trim();
-  const pid = parseInt(document.getElementById("r-prod").value, 10);
+  const pidRaw = document.getElementById("r-prod").value;
+  const pid = String(pidRaw).startsWith("offline_") ? pidRaw : parseInt(pidRaw, 10);
   const qty = parseInt(document.getElementById("r-qty").value, 10);
   if (!nome || !bi) {
     showNotification("Preencha todos os campos", "warning");
@@ -1113,6 +1094,10 @@ window.alterarStatusReservaWrapper = async function (id, status) {
     await doUpdate();
   }
 };
+
+function jsId(value) {
+  return JSON.stringify(value == null ? "" : String(value));
+}
 
 function escapeHtml(s) {
   return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

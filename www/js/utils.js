@@ -36,7 +36,7 @@ export function debounce(func, wait) {
   let t;
   return (...a) => {
     clearTimeout(t);
-    t = setTimeout(() => fn(...a), wait);
+    t = setTimeout(() => func(...a), wait);
   };
 }
 
@@ -62,9 +62,33 @@ function isCapacitorApp() {
   return typeof window.Capacitor !== "undefined" || location.protocol === "capacitor:" || location.protocol === "ionic:";
 }
 
-/** Imprime HTML no mobile sem abrir o navegador externo quando possível. */
-export function printHtml(html, title = "Documento") {
-  if (isCapacitorApp()) {
+/** Descarrega ficheiro (Excel, etc.) — funciona em browser e mobile. */
+export function downloadBlob(filename, content, type) {
+  const blob = content instanceof Blob ? content : new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+
+  try {
+    const file = new File([blob], filename, { type });
+    if (navigator.canShare?.({ files: [file] })) {
+      navigator.share({ files: [file], title: filename }).finally(() => URL.revokeObjectURL(url));
+      return true;
+    }
+  } catch (_) {}
+
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.target = "_blank";
+  link.rel = "noopener";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+  return true;
+}
+
+function printViaIframe(html, title) {
+  return new Promise((resolve) => {
     const iframe = document.createElement("iframe");
     iframe.setAttribute("title", title);
     iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0";
@@ -72,22 +96,81 @@ export function printHtml(html, title = "Documento") {
     const frameWindow = iframe.contentWindow;
     if (!frameWindow) {
       iframe.remove();
-      return false;
+      resolve(false);
+      return;
     }
+    const cleanup = () => setTimeout(() => iframe.remove(), 2000);
+    iframe.onload = () => {
+      try {
+        frameWindow.focus();
+        frameWindow.print();
+        cleanup();
+        resolve(true);
+      } catch {
+        iframe.remove();
+        resolve(false);
+      }
+    };
     frameWindow.document.open();
     frameWindow.document.write(html);
     frameWindow.document.close();
-    frameWindow.focus();
-    frameWindow.print();
-    setTimeout(() => iframe.remove(), 1500);
+    setTimeout(() => {
+      if (document.body.contains(iframe)) {
+        try {
+          frameWindow.focus();
+          frameWindow.print();
+          cleanup();
+          resolve(true);
+        } catch {
+          iframe.remove();
+          resolve(false);
+        }
+      }
+    }, 500);
+  });
+}
+
+function printViaBlobWindow(html, title) {
+  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const win = window.open(url, "_blank");
+  if (!win) {
+    URL.revokeObjectURL(url);
+    return false;
+  }
+  win.onload = () => {
+    try {
+      win.document.title = title;
+      win.focus();
+      win.print();
+    } catch (_) {}
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return true;
+}
+
+/** Imprime HTML — tenta várias estratégias para browser e mobile. */
+export function printHtml(html, title = "Documento") {
+  if (isCapacitorApp()) {
+    if (printViaBlobWindow(html, title)) return true;
+    printViaIframe(html, title);
     return true;
   }
 
   const win = window.open("", "_blank");
-  if (!win) return false;
-  win.document.write(html);
-  win.document.close();
-  win.focus();
-  win.print();
+  if (win) {
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    win.document.title = title;
+    win.focus();
+    win.print();
+    return true;
+  }
+
+  if (printViaBlobWindow(html, title)) return true;
+
+  printViaIframe(html, title);
   return true;
 }

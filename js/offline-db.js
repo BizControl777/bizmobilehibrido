@@ -510,14 +510,61 @@ export async function getReservasOffline() {
 }
 
 export async function addReservaOffline(dados) {
+  const produtos = await getProdutosOffline();
+  const produto = produtos.find((p) => String(p.id) === String(dados.produto_id));
+  if (!produto) {
+    throw new Error("Produto não encontrado.");
+  }
+  const qty = Number(dados.quantidade) || 0;
+  if (qty <= 0) {
+    throw new Error("Quantidade inválida.");
+  }
+  if (Number(produto.stock || 0) < qty) {
+    throw new Error(`Stock insuficiente para ${produto.nome}`);
+  }
+
+  await updateProdutoOffline(produto.id, { stock: Number(produto.stock || 0) - qty });
+
   const reserva = {
     ...dados,
     id: dados.id || `offline_${Date.now()}`,
+    status: dados.status || "Activa",
+    produto_nome: dados.produto_nome || produto.nome,
+    usuario_nome: dados.usuario_nome || "Vendedor",
     _offline: true,
-    criado_em: new Date().toISOString(),
+    criado_em: dados.criado_em || new Date().toISOString(),
   };
   await txPut("reservas", reserva);
   return reserva;
+}
+
+export async function updateReservaStatusOffline(id, status) {
+  const reservas = await getReservasOffline();
+  const reserva = reservas.find((r) => String(r.id) === String(id));
+  if (!reserva) {
+    throw new Error("Reserva não encontrada.");
+  }
+  if (reserva.status === status) {
+    return reserva;
+  }
+
+  if (status === "Cancelada" && reserva.status !== "Cancelada") {
+    const produtos = await getProdutosOffline();
+    const produto = produtos.find((p) => String(p.id) === String(reserva.produto_id));
+    if (produto) {
+      await updateProdutoOffline(produto.id, {
+        stock: Number(produto.stock || 0) + Number(reserva.quantidade || 0),
+      });
+    }
+  }
+
+  const updated = {
+    ...reserva,
+    status,
+    atualizado_em: new Date().toISOString(),
+  };
+  await txPut("reservas", updated);
+  return updated;
 }
 
 // =============================================

@@ -622,7 +622,8 @@ export async function confirmarVenda(cart, setCart, user, vendas, setVendas, pro
   }
 
   // Verificar se o caixa está aberto (OBRIGATÓRIO)
-  if (!STATE.caixa || STATE.caixa.status !== "aberto") {
+  const caixa = window.STATE?.caixa;
+  if (!caixa || caixa.status !== "aberto") {
     showNotification("O caixa deve estar aberto para realizar vendas. Por favor, aceda ao menu 'Caixa'.", "warning");
     if (typeof window.navigateTo === "function") window.navigateTo("caixa");
     return;
@@ -686,7 +687,7 @@ export async function confirmarVenda(cart, setCart, user, vendas, setVendas, pro
       if (!window.api?.registarVenda) {
         throw new Error("API de vendas indisponível. Inicie a app com npm start.");
       }
-      const result = await window.api.registarVenda({ itens, total, ...meta, caixa_id: STATE.caixa.id });
+      const result = await window.api.registarVenda({ itens, total, ...meta, caixa_id: caixa.id });
 
       const produtosAtualizados = await window.api.getProdutos();
       if (typeof setProdutos === "function") {

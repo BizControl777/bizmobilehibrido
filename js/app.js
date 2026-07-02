@@ -6,6 +6,7 @@ import * as vendedorPages from "./paginas/vendedor.js";
 import * as gestorPages from "./paginas/gestor.js";
 import * as superPages from "./paginas/super.js";
 import * as caixaPages from "./paginas/caixa.js";
+import * as infoPages from "./paginas/info.js";
 import { initElectronApiBridge, loginWithElectronApi } from "./electron-bridge.js";
 import { initWebApiBridge, ensureWebApiReady, invalidateApiSession, triggerSync } from "./web-api-bridge.js";
 import {
@@ -66,7 +67,9 @@ const MENUS = {
     { id: "vender", icon: "<i class='fa-solid fa-credit-card'></i>", label: t("vender") },
     { id: "produtos-v", icon: "<i class='fa-solid fa-box'></i>", label: t("produtos_v") },
     { id: "caixa", icon: "<i class='fa-solid fa-cash-register'></i>", label: "Caixa" },
-    { id: "reservar", icon: "<i class='fa-solid fa-clipboard'></i>", label: t("reservar") }
+    { id: "reservar", icon: "<i class='fa-solid fa-clipboard'></i>", label: t("reservar") },
+    { id: "ajuda", icon: "<i class='fa-solid fa-circle-question'></i>", label: "Ajuda" },
+    { id: "sobre-elvatech", icon: "<i class='fa-solid fa-building'></i>", label: "Sobre ElvaTech" }
   ],
   gestor: [
     { id: "dashboard", icon: "<i class='fa-solid fa-house'></i>", label: t("dashboard") },
@@ -78,7 +81,9 @@ const MENUS = {
     { id: "historico", icon: "<i class='fa-solid fa-clock-rotate-left'></i>", label: t("historico") },
     { id: "estatisticas", icon: "<i class='fa-solid fa-chart-line'></i>", label: t("estatisticas") },
     { id: "reservas-g", icon: "<i class='fa-solid fa-clipboard'></i>", label: t("reservas") },
-    { id: "definicoes", icon: "<i class='fa-solid fa-gear'></i>", label: t("definicoes") }
+    { id: "definicoes", icon: "<i class='fa-solid fa-gear'></i>", label: t("definicoes") },
+    { id: "ajuda", icon: "<i class='fa-solid fa-circle-question'></i>", label: "Ajuda" },
+    { id: "sobre-elvatech", icon: "<i class='fa-solid fa-building'></i>", label: "Sobre ElvaTech" }
   ],
   super: [
     // { id: "empresas", icon: "<i class='fa-solid fa-building'></i>", label: t("empresas") },
@@ -95,6 +100,8 @@ export const PAGES = {
   "produtos-v": vendedorPages.renderProdutosV,
   caixa: caixaPages.renderCaixa,
   reservar: vendedorPages.renderReservar,
+  ajuda: infoPages.renderAjuda,
+  "sobre-elvatech": infoPages.renderSobreElvatech,
   // Gestor
   dashboard: gestorPages.renderDashboard,
   cadastrar: gestorPages.renderCadastrar,

@@ -168,7 +168,7 @@ async function renderDashboardCaixa(el) {
       </div>
     </div>
 
-    <div class="caixa-dashboard-grid${STATE.role === "vendedor" ? " has-close-panel" : ""}">
+    <div class="caixa-dashboard-grid${STATE.role === "gestor" ? " has-close-panel" : ""}">
       <div class="card">
         <div class="card-title">Resumo por Método</div>
         <div class="table-wrap">
@@ -187,7 +187,14 @@ async function renderDashboardCaixa(el) {
         </div>
       </div>
 
-      ${STATE.role === 'vendedor' ? `
+      ${STATE.role === "vendedor" ? `
+      <div class="card" style="border-top: 4px solid var(--accent2)">
+        <div class="card-title">Informação</div>
+        <p class="page-sub" style="margin: 0">O fechamento do caixa é feito pelo gestor. Valor esperado em dinheiro: <strong>${fmt(valorEsperado)}</strong></p>
+      </div>
+      ` : ""}
+
+      ${STATE.role === "gestor" ? `
       <div class="card" style="border-top: 4px solid var(--accent3)">
         <div class="card-title">Fechar Caixa</div>
         <p class="page-sub" style="margin-bottom: 15px">Insira o valor físico contado no caixa (apenas dinheiro).</p>
@@ -206,11 +213,11 @@ async function renderDashboardCaixa(el) {
           <i class="fa-solid fa-lock" style="margin-right:8px"></i> Finalizar Fechamento
         </button>
       </div>
-      ` : ''}
+      ` : ""}
     </div>
   `;
 
-  if (STATE.role === 'vendedor') {
+  if (STATE.role === "gestor") {
     const inputContado = document.getElementById("cx-valor-contado");
     const preview = document.getElementById("cx-preview-resultado");
     

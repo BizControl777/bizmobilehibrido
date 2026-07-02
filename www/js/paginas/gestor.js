@@ -1,4 +1,4 @@
-import { fmt, getRandomHour, printHtml } from "../utils.js";
+import { fmt, getRandomHour, printHtml, downloadBlob } from "../utils.js";
 import { applyTheme } from "../theme.js";
 import { t, setLanguage, getLanguage } from "../i18n.js";
 import { CATEGORIAS } from "../data.js";
@@ -1006,18 +1006,6 @@ function inventarioRows() {
   });
 }
 
-function downloadBlob(filename, content, type) {
-  const blob = new Blob([content], { type });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
-}
-
 window.exportarInventarioExcelWrapper = function () {
   const rows = inventarioRows();
   const totalStock = rows.reduce((s, r) => s + r.stock, 0);
@@ -1918,7 +1906,18 @@ function initCharts() {
 }
 
 window.printReport = function () {
-  window.print();
+  const content = document.getElementById("report-content");
+  if (!content) {
+    window.print();
+    return;
+  }
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Relatório</title>
+    <style>body{font-family:Arial,sans-serif;color:#111;margin:24px}h1{font-size:22px}table{width:100%;border-collapse:collapse}
+    th,td{border:1px solid #ccc;padding:8px;text-align:left}th{background:#f2f2f2}.metric{font-size:24px;font-weight:bold;margin:8px 0}</style>
+    </head><body>${content.innerHTML}</body></html>`;
+  if (!printHtml(html, "Relatório")) {
+    window.print();
+  }
 };
 
 export async function renderReservasG(el) {

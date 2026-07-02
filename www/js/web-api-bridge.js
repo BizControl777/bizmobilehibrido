@@ -19,6 +19,7 @@ import {
   addVendaOffline,
   addMovimentoOffline,
   addReservaOffline,
+  updateReservaStatusOffline,
   addFinanceiroOffline,
   getCaixaAtualOffline,
   getHistoricoCaixasOffline,
@@ -409,7 +410,7 @@ async function loginOffline(email, password) {
 
   if (!user) {
     throw new Error(
-      "Sem internet e credenciais não encontradas localmente. Faça login online pelo menos uma vez com esta conta."
+      "Credenciais não encontradas localmente. Verifique email e senha ou peça ao gestor para recriar o acesso."
     );
   }
 
@@ -540,11 +541,18 @@ export function createWebApi() {
 
         return data.user;
       } catch (err) {
+        if (err?.message === "STALE_REQUEST_IGNORED") throw err;
         if (isOfflineError(err)) {
           console.warn("[WebBridge] Rede indisponível — tentando login offline.");
           return loginOffline(email, password);
         }
-        throw err;
+        // Vendedores/funcionários podem existir só localmente — tentar credenciais locais
+        try {
+          console.warn("[WebBridge] Login remoto falhou — tentando credenciais locais.");
+          return await loginOffline(email, password);
+        } catch {
+          throw err;
+        }
       }
     },
 
@@ -821,16 +829,28 @@ export function createWebApi() {
 
     async addReserva(dados) {
       await ensureWebApiReady();
+      const payload = {
+        ...dados,
+        status: "Activa",
+        usuario_nome: getSessionUserName(),
+        usuario_id: (() => {
+          try {
+            return JSON.parse(localStorage.getItem("biz_user") || "{}").id ?? null;
+          } catch {
+            return null;
+          }
+        })(),
+      };
       if (useLocalOperationalData()) {
-        await queueOperationalSync("POST", "/reservas", dados, "Reserva offline");
-        return addReservaOffline(dados);
+        await queueOperationalSync("POST", "/reservas", payload, "Reserva offline");
+        return addReservaOffline(payload);
       }
       try {
-        return await request("POST", "/reservas", dados);
+        return await request("POST", "/reservas", payload);
       } catch (err) {
         if (isOfflineError(err)) {
-          await queueOperationalSync("POST", "/reservas", dados, `Reserva offline`);
-          return addReservaOffline(dados);
+          await queueOperationalSync("POST", "/reservas", payload, `Reserva offline`);
+          return addReservaOffline(payload);
         }
         throw err;
       }
@@ -840,14 +860,14 @@ export function createWebApi() {
       await ensureWebApiReady();
       if (useLocalOperationalData()) {
         await queueOperationalSync("PUT", `/reservas/${id}/status`, { status }, `Atualizar reserva ${id}`);
-        return { success: true, _offline: true };
+        return updateReservaStatusOffline(id, status);
       }
       try {
         return await request("PUT", `/reservas/${id}/status`, { status });
       } catch (err) {
         if (isOfflineError(err)) {
           await queueOperationalSync("PUT", `/reservas/${id}/status`, { status }, `Atualizar reserva ${id}`);
-          return { success: true, _offline: true };
+          return updateReservaStatusOffline(id, status);
         }
         throw err;
       }
