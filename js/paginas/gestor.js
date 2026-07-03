@@ -188,7 +188,7 @@ function normalizeHistoricoRow(venda) {
   const total = Number(venda.total || venda.valor || 0);
   let lucro = Number(venda.lucro ?? 0);
   if (!lucro && total) {
-    lucro = Number((total * (0.1 + Math.random() * 0.3)).toFixed(2));
+    lucro = getVendaLucro(venda);
   }
   return {
     vendedor: venda.vendedor || venda.usuario_nome || venda.nome || "Desconhecido",
@@ -262,9 +262,63 @@ async function refreshUsuarios() {
 
 async function refreshProdutos() {
   const produtosAtualizados = await window.api.getProdutos();
-  currentProdutos = produtosAtualizados;
-  setProdutosCallback(produtosAtualizados);
-  return produtosAtualizados;
+  const arr = Array.isArray(produtosAtualizados) ? produtosAtualizados : [];
+  if (setProdutosCallback) {
+    setProdutosCallback(arr);
+  } else {
+    currentProdutos.length = 0;
+    currentProdutos.push(...arr);
+  }
+  return arr;
+}
+
+function getSaleDate(venda) {
+  const raw = venda?.data || venda?.criado_em || "";
+  return String(raw).split("T")[0].split(" ")[0];
+}
+
+function getVendaLucro(venda) {
+  const lucro = Number(venda.lucro ?? 0);
+  if (lucro !== 0) return lucro;
+  const total = Number(venda.total || 0);
+  if (!total) return 0;
+  if (!Array.isArray(venda.produtos) || !venda.produtos.length) return total * 0.15;
+  return venda.produtos.reduce((sum, vp) => {
+    const p = currentProdutos.find(
+      (cp) => cp.nome === vp.nome || String(cp.id) === String(vp.produto_id)
+    );
+    const custo = Number(p?.preco_custo ?? 0);
+    const qty = Number(vp.qty ?? vp.quantidade ?? 0);
+    const preco = Number(vp.preco ?? vp.preco_unitario ?? 0);
+    return sum + Math.max(0, (preco - custo) * qty);
+  }, 0);
+}
+
+async function refreshVendas() {
+  try {
+    if (!window.api?.getVendas) return;
+    const rows = await window.api.getVendas();
+    const vendas = (Array.isArray(rows) ? rows : []).map((v) => ({
+      id: v.id,
+      data: getSaleDate(v),
+      criado_em: v.criado_em,
+      usuario_id: v.usuario_id,
+      vendedor: v.vendedor || v.usuario_nome || "—",
+      produtos: Array.isArray(v.produtos) ? v.produtos : [],
+      total: Number(v.total || 0),
+      lucro: Number(v.lucro || 0),
+      metodo_pagamento: v.metodo_pagamento || "dinheiro",
+      status_pagamento: v.status_pagamento || "pago",
+    }));
+    if (setVendasCallback) {
+      setVendasCallback(vendas);
+    } else {
+      currentVendas.length = 0;
+      currentVendas.push(...vendas);
+    }
+  } catch (err) {
+    console.error("Erro ao carregar vendas:", err);
+  }
 }
 
 async function loadCategorias() {
@@ -526,9 +580,10 @@ function initDashboardCarousels() {
 }
 
 export function renderDashboard(el) {
-  const hoje = currentVendas.filter((v) => v.data === new Date().toISOString().split("T")[0]);
-  const totalHoje = hoje.reduce((s, v) => s + v.total, 0);
-  const lucroHoje = hoje.reduce((s, v) => s + v.lucro, 0);
+  const hoje = new Date().toISOString().split("T")[0];
+  const vendasHoje = currentVendas.filter((v) => getSaleDate(v) === hoje);
+  const totalHoje = vendasHoje.reduce((s, v) => s + Number(v.total || 0), 0);
+  const lucroHoje = vendasHoje.reduce((s, v) => s + getVendaLucro(v), 0);
   const stockDebilitado = currentProdutos.filter((p) => p.stock <= (p.stockMin || p.stock_minimo || 10)).length;
 
   // Categorização
@@ -560,7 +615,7 @@ export function renderDashboard(el) {
     </div>
     
     <div class="cards-row cols4">
-      <div class="card"><div class="card-title">Receita Hoje</div><div class="metric green">${fmt(totalHoje)}</div><div class="metric-sub">${hoje.length} vendas</div></div>
+      <div class="card"><div class="card-title">Receita Hoje</div><div class="metric green">${fmt(totalHoje)}</div><div class="metric-sub">${vendasHoje.length} vendas</div></div>
       <div class="card"><div class="card-title">Lucro Hoje</div><div class="metric blue">${fmt(lucroHoje)}</div><div class="metric-sub">Margem ${totalHoje ? Math.round((lucroHoje / totalHoje) * 100) : 0}%</div></div>
       <div class="card"><div class="card-title">Stock baixo</div><div class="metric ${stockDebilitado > 0 ? "amber" : "green"}">${stockDebilitado}</div><div class="metric-sub">produtos abaixo do mínimo</div></div>
       <div class="card"><div class="card-title">Base de produtos</div><div class="metric">${currentProdutos.length}</div><div class="metric-sub">${currentProdutos.filter((p) => p.stock > 0).length} em stock</div></div>
@@ -676,9 +731,9 @@ export async function renderCadastrar(el) {
           <section class="form-section">
             <h3 class="form-section-title"><i class="fa-solid fa-calendar-check"></i> Validade e Lote</h3>
             <div class="form-row cols3">
-              <div class="field"><label>Lote do produto *</label><input id="p-lote" placeholder="Ex: L1234" required/></div>
+              <div class="field"><label>Lote do produto</label><input id="p-lote" placeholder="Ex: L1234 (opcional)"/></div>
               <div class="field"><label>Data de fabricação</label><input type="date" id="p-data-fab"/></div>
-              <div class="field"><label>Data de validade *</label><input type="date" id="p-data-val" required/></div>
+              <div class="field"><label>Data de validade</label><input type="date" id="p-data-val"/></div>
             </div>
           </section>
 
@@ -887,14 +942,6 @@ window.cadastrarProdutoWrapper = async function () {
 
   if (!nome) {
     showNotification("Informe o nome do produto.", "warning");
-    return;
-  }
-  if (!lote) {
-    showNotification("Informe o lote do produto.", "warning");
-    return;
-  }
-  if (!data_validade) {
-    showNotification("Informe a data de validade.", "warning");
     return;
   }
   if (preco_venda <= 0) {
@@ -1189,6 +1236,8 @@ export function renderStock(el) {
 }
 
 export async function renderFinancas(el) {
+  await refreshVendas();
+
   let transacoes = [];
   try {
     if (window.api?.getFinanceiro) {
@@ -1199,16 +1248,21 @@ export async function renderFinancas(el) {
   }
 
   const hoje = new Date().toISOString().split("T")[0];
-  const vendasHoje = currentVendas.filter((v) => (v.data || "").startsWith(hoje));
-  
-  // Totais do Fluxo de Caixa (considerando transações registadas)
-  const entradas = transacoes.filter(t => t.tipo === 'entrada').reduce((s, t) => s + t.valor, 0);
-  const saidas = transacoes.filter(t => t.tipo === 'saida').reduce((s, t) => s + t.valor, 0);
+  const vendasHoje = currentVendas.filter((v) => getSaleDate(v) === hoje);
+
+  const entradasFinanceiro = transacoes
+    .filter((t) => t.tipo === "entrada")
+    .reduce((s, t) => s + Number(t.valor || 0), 0);
+  const saidas = transacoes
+    .filter((t) => t.tipo === "saida")
+    .reduce((s, t) => s + Number(t.valor || 0), 0);
+  const entradasVendas = currentVendas.reduce((s, v) => s + Number(v.total || 0), 0);
+  const temEntradasVenda = transacoes.some((t) => t.tipo === "entrada" && t.categoria === "Venda");
+  const entradas = temEntradasVenda ? entradasFinanceiro : Math.max(entradasFinanceiro, entradasVendas);
   const saldo = entradas - saidas;
 
-  // Estatísticas Rápidas
-  const receitaVendas = vendasHoje.reduce((s, v) => s + v.total, 0);
-  const lucroVendas = vendasHoje.reduce((s, v) => s + v.lucro, 0);
+  const receitaVendas = vendasHoje.reduce((s, v) => s + Number(v.total || 0), 0);
+  const lucroVendas = vendasHoje.reduce((s, v) => s + getVendaLucro(v), 0);
 
   el.innerHTML = `
     <div class="page-header" style="display:flex; justify-content:space-between; align-items:center">
@@ -1714,11 +1768,13 @@ window.deleteUsuarioWrapper = async function(id) {
   );
 };
 
-export function renderEstatisticas(el) {
+export async function renderEstatisticas(el) {
+  await refreshVendas();
+
   const totalVendas = currentVendas.length;
   const totalProdutos = currentProdutos.length;
   const totalStock = currentProdutos.reduce((s, p) => s + (p.stock || 0), 0);
-  const stockBaixo = currentProdutos.filter((p) => p.stock <= p.stockMin).length;
+  const stockBaixo = currentProdutos.filter((p) => p.stock <= (p.stockMin || p.stock_minimo || 10)).length;
 
   el.innerHTML = `
     <div class="page-header no-print">
@@ -1811,6 +1867,16 @@ function initCharts() {
   const topProductsCanvas = document.getElementById("topProductsChart");
   if (!salesCanvas || !categoryCanvas || !topProductsCanvas) return;
 
+  if (!window.Chart) {
+    [salesCanvas, categoryCanvas, topProductsCanvas].forEach((canvas) => {
+      const msg = document.createElement("p");
+      msg.style.cssText = "text-align:center;color:var(--text2);padding:20px";
+      msg.textContent = "Gráficos indisponíveis (Chart.js não carregado).";
+      canvas.parentElement?.appendChild(msg);
+    });
+    return;
+  }
+
   // Dados para evolução de vendas
   const labels7 = [];
   const sales7 = [];
@@ -1820,8 +1886,8 @@ function initCharts() {
     const ds = d.toISOString().split("T")[0];
     labels7.push(ds.split("-").reverse().slice(0, 2).join("/"));
     const totalDia = currentVendas
-      .filter((v) => v.data === ds)
-      .reduce((sum, v) => sum + (v.total || 0), 0);
+      .filter((v) => getSaleDate(v) === ds)
+      .reduce((sum, v) => sum + Number(v.total || 0), 0);
     sales7.push(totalDia);
   }
 
@@ -1830,42 +1896,47 @@ function initCharts() {
   const productStats = {};
   currentVendas.forEach((v) => {
     (v.produtos || []).forEach((vp) => {
-      // Categoria
-      const p = currentProdutos.find((cp) => cp.nome === vp.nome);
-      const cat = p ? p.cat : "Outros";
-      catStats[cat] = (catStats[cat] || 0) + (vp.qty || 0);
+      const p = currentProdutos.find(
+        (cp) => cp.nome === vp.nome || String(cp.id) === String(vp.produto_id)
+      );
+      const cat = p ? (p.categoria || p.cat || "Outros") : "Outros";
+      catStats[cat] = (catStats[cat] || 0) + (vp.qty || vp.quantidade || 0);
 
-      // Produto
-      productStats[vp.nome] = (productStats[vp.nome] || 0) + (vp.qty || 0);
+      const nome = vp.nome || p?.nome || "Produto";
+      productStats[nome] = (productStats[nome] || 0) + (vp.qty || vp.quantidade || 0);
     });
   });
 
-  const catLabels = Object.keys(catStats);
-  const catValues = Object.values(catStats);
+  const catLabels = Object.keys(catStats).length ? Object.keys(catStats) : ["Sem vendas"];
+  const catValues = Object.keys(catStats).length ? Object.values(catStats) : [1];
 
   // Top 5 Produtos
   const topProductsSorted = Object.entries(productStats)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 5);
-  
-  const topProdLabels = topProductsSorted.map(x => x[0]);
-  const topProdValues = topProductsSorted.map(x => x[1]);
+
+  const topProdLabels = topProductsSorted.length ? topProductsSorted.map((x) => x[0]) : ["Sem dados"];
+  const topProdValues = topProductsSorted.length ? topProductsSorted.map((x) => x[1]) : [0];
 
   // Preencher tabela de ranking
   const tableBody = document.querySelector("#topProductsTable tbody");
   if (tableBody) {
-    tableBody.innerHTML = topProductsSorted.map(([nome, qty]) => {
-      const p = currentProdutos.find(cp => cp.nome === nome);
-      const cat = p ? p.cat : "—";
-      return `<tr><td>${nome}</td><td><span class="tag">${cat}</span></td><td><strong>${qty}</strong></td></tr>`;
-    }).join("");
+    tableBody.innerHTML = topProductsSorted.length
+      ? topProductsSorted.map(([nome, qty]) => {
+          const p = currentProdutos.find((cp) => cp.nome === nome);
+          const cat = p ? (p.categoria || p.cat || "—") : "—";
+          return `<tr><td>${escapeHtml(nome)}</td><td><span class="tag">${escapeHtml(cat)}</span></td><td><strong>${qty}</strong></td></tr>`;
+        }).join("")
+      : '<tr><td colspan="3" style="text-align:center;color:var(--text2)">Nenhuma venda registada</td></tr>';
   }
 
-  if (window.Chart) {
+  if (window.STATE?.charts) {
     if (window.STATE.charts.sales) window.STATE.charts.sales.destroy();
     if (window.STATE.charts.category) window.STATE.charts.category.destroy();
     if (window.STATE.charts.top) window.STATE.charts.top.destroy();
+  }
 
+  if (window.Chart) {
     window.STATE.charts.sales = new Chart(salesCanvas, {
       type: "line",
       data: {

@@ -252,7 +252,7 @@ function getCartTotals() {
   return cartTotals(getCart(), getSaleDiscount());
 }
 
-function updateCartPaymentPreview() {
+function updateCartPaymentPreview(skipReceivedAutofill = false) {
   const totals = getCartTotals();
   const metodo = document.getElementById("pdv-payment-method")?.value || "dinheiro";
   const status = document.getElementById("pdv-sale-status")?.value || "pago";
@@ -261,8 +261,23 @@ function updateCartPaymentPreview() {
   const changeEl = document.getElementById("pdv-change");
   const showCash = metodo === "dinheiro" && status === "pago";
   if (receivedWrap) receivedWrap.style.display = showCash ? "block" : "none";
-  if (receivedInput && !receivedInput.value && totals.total > 0) receivedInput.value = totals.total;
-  if (changeEl) changeEl.textContent = fmt(Math.max(0, Number(receivedInput?.value || 0) - totals.total));
+  if (receivedInput && showCash && !skipReceivedAutofill) {
+    receivedInput.value = totals.total > 0 ? totals.total.toFixed(2) : "";
+  }
+  if (changeEl) {
+    changeEl.textContent = fmt(Math.max(0, Number(receivedInput?.value || 0) - totals.total));
+  }
+
+  const sReceived = document.getElementById("summary-received");
+  const sChange = document.getElementById("summary-change");
+  if (sReceived) {
+    sReceived.textContent = showCash && totals.total > 0 ? fmt(Number(receivedInput?.value || totals.total)) : "—";
+  }
+  if (sChange) {
+    sChange.textContent = showCash && totals.total > 0
+      ? fmt(Math.max(0, Number(receivedInput?.value || 0) - totals.total))
+      : "—";
+  }
   
   // Atualizar resumo (preview)
   const sTotal = document.getElementById("summary-total");
@@ -439,6 +454,14 @@ export function renderVender(el) {
               <span style="color:var(--text2)">Estado</span>
               <span id="summary-status" class="badge green" style="font-size:10px">Pago</span>
             </div>
+            <div style="display:flex; justify-content:space-between; margin-bottom:4px">
+              <span style="color:var(--text2)">Valor recebido</span>
+              <span id="summary-received">—</span>
+            </div>
+            <div style="display:flex; justify-content:space-between; margin-bottom:8px">
+              <span style="color:var(--text2)">Troco</span>
+              <strong id="summary-change" style="color:var(--green)">—</strong>
+            </div>
             <div style="text-align:center; color:var(--accent2); font-weight:600; font-size:12px; border-top:1px solid var(--border); pt-8px; margin-top:4px; padding-top:8px">
               <i class="fa-solid fa-chevron-down"></i> Ver mais detalhes
             </div>
@@ -544,10 +567,12 @@ export function renderVender(el) {
     if (detailsForm) detailsForm.style.display = "none";
   });
 
-  ["pdv-payment-method", "pdv-sale-status", "pdv-received", "pdv-client-name"].forEach((id) => {
-    document.getElementById(id)?.addEventListener("input", updateCartPaymentPreview);
-    document.getElementById(id)?.addEventListener("change", updateCartPaymentPreview);
+  ["pdv-payment-method", "pdv-sale-status", "pdv-client-name"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("input", () => updateCartPaymentPreview(false));
+    document.getElementById(id)?.addEventListener("change", () => updateCartPaymentPreview(false));
   });
+  document.getElementById("pdv-received")?.addEventListener("input", () => updateCartPaymentPreview(true));
+  document.getElementById("pdv-received")?.addEventListener("change", () => updateCartPaymentPreview(true));
 
   renderProdGrid("Todos");
   renderCart();

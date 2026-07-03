@@ -225,7 +225,7 @@ window.printLastReceiptWrapper = function () {
   }
 };
 
-window.updatePaymentFieldsWrapper = function () {
+window.updatePaymentFieldsWrapper = function (skipReceivedAutofill = false) {
   const total = safeNum(document.getElementById("sale-total-value")?.value);
   const metodo = document.getElementById("sale-payment-method")?.value || "dinheiro";
   const status = document.getElementById("sale-status")?.value || "pago";
@@ -236,6 +236,9 @@ window.updatePaymentFieldsWrapper = function () {
   const showCash = metodo === "dinheiro" && status === "pago";
   if (receivedWrap) receivedWrap.style.display = showCash ? "block" : "none";
   if (creditHint) creditHint.style.display = status === "pendente" ? "block" : "none";
+  if (received && showCash && total > 0 && !skipReceivedAutofill) {
+    received.value = total.toFixed(2);
+  }
   if (change) change.textContent = fmt(Math.max(0, safeNum(received?.value) - total));
 };
 
@@ -794,7 +797,7 @@ export async function confirmarVenda(cart, setCart, user, vendas, setVendas, pro
       </div>
     </div>
     <div class="form-row cols2" id="sale-received-wrap">
-      <div class="field"><label>Valor recebido</label><input id="sale-received" type="number" min="0" step="0.01" value="${defaultRecebido}" oninput="window.updatePaymentFieldsWrapper()"/></div>
+      <div class="field"><label>Valor recebido</label><input id="sale-received" type="number" min="0" step="0.01" value="${defaultRecebido.toFixed(2)}" oninput="window.updatePaymentFieldsWrapper(true)"/></div>
       <div class="lucro-item"><span class="lucro-label">Troco</span><span class="lucro-value lucro-positive" id="sale-change">MT 0.00</span></div>
     </div>
     <div class="alert-card alert-amber" id="sale-credit-hint" style="display:none;margin-top:10px">

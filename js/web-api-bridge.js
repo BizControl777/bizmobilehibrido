@@ -798,7 +798,11 @@ export function createWebApi() {
         return addMovimentoOffline(movimento);
       }
       try {
-        return await request("POST", "/movimentacoes", movimento);
+        const result = await request("POST", "/movimentacoes", movimento);
+        if (result?.stock != null && movimento.produto_id != null) {
+          await updateProdutoOffline(movimento.produto_id, { stock: result.stock });
+        }
+        return result;
       } catch (err) {
         if (isOfflineError(err)) {
           await queueOperationalSync("POST", "/movimentacoes", movimento, `Movimento de stock offline`);

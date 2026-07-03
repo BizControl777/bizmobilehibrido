@@ -455,13 +455,39 @@ export async function getVendasOffline() {
 }
 
 export async function addVendaOffline(venda) {
+  if (Array.isArray(venda.itens)) {
+    for (const item of venda.itens) {
+      const produtos = await getProdutosOffline();
+      const produto = produtos.find((p) => String(p.id) === String(item.produto_id));
+      if (!produto) continue;
+      const qty = Number(item.quantidade) || 0;
+      if (qty <= 0) continue;
+      await updateProdutoOffline(produto.id, {
+        stock: Math.max(0, Number(produto.stock || 0) - qty),
+      });
+    }
+  }
+
   const offlineVenda = {
     ...venda,
     _offline: true,
     _offline_id: `offline_${Date.now()}_${Math.random().toString(36).slice(2)}`,
     criado_em: new Date().toISOString(),
+    data: new Date().toISOString().split("T")[0],
   };
   const id = await txAdd("vendas", offlineVenda);
+
+  if ((venda.status_pagamento || "pago") === "pago") {
+    await addFinanceiroOffline({
+      tipo: "entrada",
+      categoria: "Venda",
+      valor: Number(venda.total || 0),
+      metodo_pagamento: venda.metodo_pagamento || "dinheiro",
+      entidade_nome: venda.cliente_nome || "Cliente POS",
+      observacao: `Venda offline ID: ${id}`,
+    });
+  }
+
   console.log("[OfflineDB] Venda offline guardada com ID:", id);
   return { ...offlineVenda, id };
 }
@@ -486,12 +512,26 @@ export async function getMovimentosOffline() {
 }
 
 export async function addMovimentoOffline(movimento) {
+  const qty = Math.abs(Number(movimento.quantidade) || 0);
+  const tipoNorm = String(movimento.tipo || "entrada").toLowerCase();
+  let novoStock = null;
+
+  const produtos = await getProdutosOffline();
+  const produto = produtos.find((p) => String(p.id) === String(movimento.produto_id));
+  if (produto && qty > 0) {
+    let delta = qty;
+    if (tipoNorm === "saida" || tipoNorm === "venda") delta = -qty;
+    novoStock = Number(produto.stock || 0) + delta;
+    await updateProdutoOffline(produto.id, { stock: novoStock });
+  }
+
   const offlineMov = {
     ...movimento,
     _offline: true,
     criado_em: new Date().toISOString(),
   };
-  return txAdd("movimentacoes", offlineMov);
+  const id = await txAdd("movimentacoes", offlineMov);
+  return { ...offlineMov, id, stock: novoStock };
 }
 
 // =============================================
