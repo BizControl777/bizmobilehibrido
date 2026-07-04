@@ -2,11 +2,11 @@
 -- BIZCONTROLLER 360 — SUPABASE SCHEMA MOBILE (SYNC OPERACIONAL)
 -- =============================================================================
 --
--- PROPÓSITO (implementação futura — NÃO aplicar no código mobile ainda)
+-- PROPÓSITO (v1.1.2 — sync mobile activo)
 -- ---------------------------------------------------------------------
 -- Este ficheiro define a base de dados na nuvem para sincronizar dados
 -- operacionais criados no telemóvel (IndexedDB offline) quando o utilizador
--- liga internet.
+-- liga internet. Implementado em js/supabase-sync.js
 --
 -- O que ENTRA neste schema (sync automático mobile → nuvem):
 --   • Dados da empresa (perfil, contactos, imagem — não licença)

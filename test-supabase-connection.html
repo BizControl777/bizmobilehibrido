@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Teste Supabase Connection</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 800px;
+      margin: 50px auto;
+      padding: 20px;
+      background: #f5f5f5;
+    }
+    .container {
+      background: white;
+      padding: 30px;
+      border-radius: 8px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    }
+    h1 {
+      color: #333;
+      border-bottom: 2px solid #007bff;
+      padding-bottom: 10px;
+    }
+    .test-section {
+      margin: 20px 0;
+      padding: 15px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      background: #fafafa;
+    }
+    .test-section h3 {
+      margin-top: 0;
+      color: #555;
+    }
+    .result {
+      margin: 10px 0;
+      padding: 10px;
+      border-radius: 4px;
+      font-family: monospace;
+      font-size: 12px;
+    }
+    .success {
+      background: #d4edda;
+      color: #155724;
+      border: 1px solid #c3e6cb;
+    }
+    .error {
+      background: #f8d7da;
+      color: #721c24;
+      border: 1px solid #f5c6cb;
+    }
+    .info {
+      background: #d1ecf1;
+      color: #0c5460;
+      border: 1px solid #bee5eb;
+    }
+    button {
+      background: #007bff;
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 14px;
+      margin: 5px;
+    }
+    button:hover {
+      background: #0056b3;
+    }
+    button:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+    }
+    input {
+      padding: 8px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      margin: 5px;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Teste de Conexão Supabase</h1>
+    
+    <div class="test-section">
+      <h3>1. Configuração</h3>
+      <div id="config-result" class="result info">Clique em "Testar Configuração"</div>
+      <button onclick="testConfig()">Testar Configuração</button>
+    </div>
+
+    <div class="test-section">
+      <h3>2. Conexão Básica</h3>
+      <div id="connection-result" class="result info">Clique em "Testar Conexão"</div>
+      <button onclick="testConnection()">Testar Conexão</button>
+    </div>
+
+    <div class="test-section">
+      <h3>3. Acesso ao Schema mobile_sync</h3>
+      <div id="schema-result" class="result info">Clique em "Testar Schema"</div>
+      <button onclick="testSchema()">Testar Schema</button>
+    </div>
+
+    <div class="test-section">
+      <h3>4. Autenticação</h3>
+      <div>
+        <input type="email" id="test-email" placeholder="Email de teste" value="test@example.com">
+        <input type="password" id="test-password" placeholder="Senha" value="test123">
+      </div>
+      <div id="auth-result" class="result info">Clique em "Testar Login"</div>
+      <button onclick="testAuth()">Testar Login</button>
+    </div>
+
+    <div class="test-section">
+      <h3>5. Ler Dados</h3>
+      <div id="data-result" class="result info">Clique em "Testar Leitura de Dados"</div>
+      <button onclick="testReadData()">Testar Leitura de Dados</button>
+    </div>
+  </div>
+
+  <script type="module">
+    const SUPABASE_MOBILE_URL = "https://chraknilhnoknuevukng.supabase.co";
+    const ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNocmFrbmlsaG5va251ZXZ1a25nIiwicm9sZSI6ImFub24iLCJpYXQiOjE3MjAxMjY1NjksImV4cCI6MjAzNTcwMjU2OX0.w7k8nQJqLQ8hFqZ9XrKqY5mB3pN2vR1sT8uX4wY6zE";
+
+    function showResult(elementId, message, type = 'info') {
+      const el = document.getElementById(elementId);
+      el.className = `result ${type}`;
+      el.textContent = message;
+    }
+
+    window.testConfig = function() {
+      showResult('config-result', 
+        `URL: ${SUPABASE_MOBILE_URL}\nAnon Key: ${ANON_KEY.substring(0, 20)}...\nSchema: mobile_sync`,
+        'success'
+      );
+    };
+
+    window.testConnection = async function() {
+      try {
+        const response = await fetch(`${SUPABASE_MOBILE_URL}/rest/v1/`, {
+          headers: {
+            apikey: ANON_KEY,
+            Authorization: `Bearer ${ANON_KEY}`,
+          }
+        });
+        
+        if (response.ok) {
+          showResult('connection-result', '✓ Conexão estabelecida com sucesso (Status: ' + response.status + ')', 'success');
+        } else {
+          showResult('connection-result', '✗ Erro na conexão: ' + response.status + ' ' + response.statusText, 'error');
+        }
+      } catch (err) {
+        showResult('connection-result', '✗ Erro de rede: ' + err.message, 'error');
+      }
+    };
+
+    window.testSchema = async function() {
+      const tables = ['empresas', 'categorias', 'produtos', 'funcionarios'];
+      let results = [];
+      
+      for (const table of tables) {
+        try {
+          const response = await fetch(`${SUPABASE_MOBILE_URL}/rest/v1/${table}?limit=1`, {
+            headers: {
+              apikey: ANON_KEY,
+              Authorization: `Bearer ${ANON_KEY}`,
+              'Accept-Profile': 'mobile_sync',
+              'Content-Profile': 'mobile_sync',
+            }
+          });
+          
+          if (response.ok) {
+            results.push(`✓ ${table}: acessível`);
+          } else {
+            results.push(`✗ ${table}: erro ${response.status}`);
+          }
+        } catch (err) {
+          results.push(`✗ ${table}: erro de rede (${err.message})`);
+        }
+      }
+      
+      showResult('schema-result', results.join('\n'), results.every(r => r.startsWith('✓')) ? 'success' : 'error');
+    };
+
+    window.testAuth = async function() {
+      const email = document.getElementById('test-email').value;
+      const password = document.getElementById('test-password').value;
+      
+      try {
+        // Tentar login via public.licenses (gestor)
+        const licensesResponse = await fetch(
+          `${SUPABASE_MOBILE_URL}/rest/v1/licenses?login_email=eq.${encodeURIComponent(email.toLowerCase())}&select=*`,
+          {
+            headers: {
+              apikey: ANON_KEY,
+              Authorization: `Bearer ${ANON_KEY}`,
+              'Content-Type': 'application/json',
+            }
+          }
+        );
+        
+        const licenses = await licensesResponse.json();
+        
+        if (Array.isArray(licenses) && licenses.length > 0) {
+          showResult('auth-result', '✓ Usuário encontrado em licenses (gestor). Para testar completo, use credenciais reais.', 'success');
+          return;
+        }
+        
+        // Tentar funcionarios
+        const funcsResponse = await fetch(
+          `${SUPABASE_MOBILE_URL}/rest/v1/funcionarios?email=eq.${encodeURIComponent(email.toLowerCase())}&deleted_at=is.null&select=*`,
+          {
+            headers: {
+              apikey: ANON_KEY,
+              Authorization: `Bearer ${ANON_KEY}`,
+              'Accept-Profile': 'mobile_sync',
+              'Content-Profile': 'mobile_sync',
+              'Content-Type': 'application/json',
+            }
+          }
+        );
+        
+        const funcs = await funcsResponse.json();
+        
+        if (Array.isArray(funcs) && funcs.length > 0) {
+          showResult('auth-result', '✓ Usuário encontrado em funcionarios. Para testar login completo, use credenciais reais.', 'success');
+          return;
+        }
+        
+        showResult('auth-result', '✗ Usuário não encontrado. Use credenciais reais para teste completo.', 'error');
+      } catch (err) {
+        showResult('auth-result', '✗ Erro na autenticação: ' + err.message, 'error');
+      }
+    };
+
+    window.testReadData = async function() {
+      try {
+        const response = await fetch(
+          `${SUPABASE_MOBILE_URL}/rest/v1/produtos?limit=5`,
+          {
+            headers: {
+              apikey: ANON_KEY,
+              Authorization: `Bearer ${ANON_KEY}`,
+              'Accept-Profile': 'mobile_sync',
+              'Content-Profile': 'mobile_sync',
+            }
+          }
+        );
+        
+        if (response.ok) {
+          const data = await response.json();
+          showResult('data-result', 
+            `✓ Leitura bem-sucedida. ${data.length} produtos encontrados.\n` +
+            `Exemplo: ${data.length > 0 ? JSON.stringify(data[0]).substring(0, 100) + '...' : 'Nenhum dado'}`,
+            'success'
+          );
+        } else {
+          showResult('data-result', '✗ Erro na leitura: ' + response.status, 'error');
+        }
+      } catch (err) {
+        showResult('data-result', '✗ Erro: ' + err.message, 'error');
+      }
+    };
+  </script>
+</body>
+</html>

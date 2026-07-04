@@ -660,6 +660,13 @@ export async function reabrirCaixaOffline(id) {
   return updated;
 }
 
+export async function saveCaixas(caixas) {
+  await txClear("caixas");
+  for (const c of caixas) {
+    await txPut("caixas", c);
+  }
+}
+
 export async function fecharCaixaOffline(id, valorFechamento, observacoes, valorEsperado) {
   const caixa = await txGet("caixas", id);
   if (!caixa) {

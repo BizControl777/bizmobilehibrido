@@ -118,6 +118,13 @@ setInitVendedorCallback(async (user) => {
   await syncBackendData();
   initVendedorAfterLogin(user);
 });
+
+// Refresh automático quando Supabase sync recebe alterações remotas
+window.addEventListener("biz-supabase-sync", () => {
+  if (STATE.currentUser) {
+    void syncBackendData();
+  }
+});
 initCartHelpers(STATE.cart, setCart);
 initGestorPages(currentProdutos, setProdutos, currentVendas, setVendas, null);
 initSuperPages();

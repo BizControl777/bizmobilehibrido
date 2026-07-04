@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Teste Conexão Ambos Supabase</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 900px;
+      margin: 50px auto;
+      padding: 20px;
+      background: #f5f5f5;
+    }
+    .container {
+      background: white;
+      padding: 30px;
+      border-radius: 8px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    }
+    h1 {
+      color: #333;
+      border-bottom: 2px solid #007bff;
+      padding-bottom: 10px;
+    }
+    h2 {
+      color: #555;
+      margin-top: 30px;
+      border-bottom: 1px solid #ddd;
+      padding-bottom: 5px;
+    }
+    .test-section {
+      margin: 20px 0;
+      padding: 15px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      background: #fafafa;
+    }
+    .result {
+      margin: 10px 0;
+      padding: 10px;
+      border-radius: 4px;
+      font-family: monospace;
+      font-size: 12px;
+      white-space: pre-wrap;
+    }
+    .success {
+      background: #d4edda;
+      color: #155724;
+      border: 1px solid #c3e6cb;
+    }
+    .error {
+      background: #f8d7da;
+      color: #721c24;
+      border: 1px solid #f5c6cb;
+    }
+    .info {
+      background: #d1ecf1;
+      color: #0c5460;
+      border: 1px solid #bee5eb;
+    }
+    button {
+      background: #007bff;
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 14px;
+      margin: 5px;
+    }
+    button:hover {
+      background: #0056b3;
+    }
+    button:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+    }
+    input {
+      padding: 8px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      margin: 5px;
+      font-size: 14px;
+      width: 300px;
+    }
+    .config-box {
+      background: #fff3cd;
+      padding: 15px;
+      border-radius: 4px;
+      margin: 10px 0;
+      border: 1px solid #ffc107;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Teste de Conexão - Ambos Supabase</h1>
+    
+    <div class="config-box">
+      <strong>Configuração:</strong>
+      <div>Licenças (public.licenses): <span id="license-url">https://fumeskdjohvhclnltlnv.supabase.co</span></div>
+      <div>Mobile (mobile_sync): <span id="mobile-url">https://chraknilhnoknuevukng.supabase.co</span></div>
+    </div>
+
+    <h2>1. Banco de Licenças (public.licenses)</h2>
+    
+    <div class="test-section">
+      <h3>1.1 Conexão Básica</h3>
+      <div id="license-connection-result" class="result info">Clique em "Testar Conexão"</div>
+      <button onclick="testLicenseConnection()">Testar Conexão</button>
+    </div>
+
+    <div class="test-section">
+      <h3>1.2 Acesso à Tabela licenses</h3>
+      <div id="license-table-result" class="result info">Clique em "Testar Tabela"</div>
+      <button onclick="testLicenseTable()">Testar Tabela</button>
+    </div>
+
+    <div class="test-section">
+      <h3>1.3 Autenticação (Gestor)</h3>
+      <div>
+        <input type="email" id="license-email" placeholder="Email do gestor">
+        <input type="password" id="license-password" placeholder="Senha">
+      </div>
+      <div id="license-auth-result" class="result info">Clique em "Testar Login"</div>
+      <button onclick="testLicenseAuth()">Testar Login</button>
+    </div>
+
+    <h2>2. Banco Mobile (mobile_sync)</h2>
+    
+    <div class="test-section">
+      <h3>2.1 Conexão Básica</h3>
+      <div id="mobile-connection-result" class="result info">Clique em "Testar Conexão"</div>
+      <button onclick="testMobileConnection()">Testar Conexão</button>
+    </div>
+
+    <div class="test-section">
+      <h3>2.2 Acesso ao Schema mobile_sync</h3>
+      <div id="mobile-schema-result" class="result info">Clique em "Testar Schema"</div>
+      <button onclick="testMobileSchema()">Testar Schema</button>
+    </div>
+
+    <div class="test-section">
+      <h3>2.3 Leitura de Dados</h3>
+      <div id="mobile-data-result" class="result info">Clique em "Testar Leitura"</div>
+      <button onclick="testMobileData()">Testar Leitura</button>
+    </div>
+
+    <h2>3. Teste Completo (Ambos)</h2>
+    
+    <div class="test-section">
+      <h3>3.1 Testar Tudo</h3>
+      <div id="complete-result" class="result info">Clique em "Executar Teste Completo"</div>
+      <button onclick="runCompleteTest()">Executar Teste Completo</button>
+    </div>
+  </div>
+
+  <script type="module">
+    // Configuração Banco de Licenças
+    const LICENSE_URL = "https://fumeskdjohvhclnltlnv.supabase.co";
+    const LICENSE_KEY = "sb_secret_lT3AE9GChULI2BbtG7s5Hw_zDd7pfkS";
+
+    // Configuração Banco Mobile
+    const MOBILE_URL = "https://chraknilhnoknuevukng.supabase.co";
+    const MOBILE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNocmFrbmlsaG5va251ZXZ1a25nIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMxMDU3NTUsImV4cCI6MjA5ODY4MTc1NX0.DJVxu3Ja2wM5M9TiDnJcyQHw2WTyItuicCVLqt-8e64";
+
+    function showResult(elementId, message, type = 'info') {
+      const el = document.getElementById(elementId);
+      el.className = `result ${type}`;
+      el.textContent = message;
+    }
+
+    // ==================== TESTES LICENÇAS ====================
+
+    window.testLicenseConnection = async function() {
+      try {
+        const response = await fetch(`${LICENSE_URL}/rest/v1/`, {
+          headers: {
+            apikey: LICENSE_KEY,
+            Authorization: `Bearer ${LICENSE_KEY}`,
+          }
+        });
+        
+        if (response.ok) {
+          showResult('license-connection-result', '✓ Conexão estabelecida com sucesso (Status: ' + response.status + ')', 'success');
+        } else {
+          showResult('license-connection-result', '✗ Erro na conexão: ' + response.status + ' ' + response.statusText, 'error');
+        }
+      } catch (err) {
+        showResult('license-connection-result', '✗ Erro de rede: ' + err.message, 'error');
+      }
+    };
+
+    window.testLicenseTable = async function() {
+      try {
+        const response = await fetch(`${LICENSE_URL}/rest/v1/licenses?limit=1`, {
+          headers: {
+            apikey: LICENSE_KEY,
+            Authorization: `Bearer ${LICENSE_KEY}`,
+          }
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          showResult('license-table-result', 
+            `✓ Tabela acessível. ${data.length} licenças encontradas.\n` +
+            `Exemplo: ${data.length > 0 ? JSON.stringify(data[0]).substring(0, 150) + '...' : 'Nenhum dado'}`,
+            'success'
+          );
+        } else {
+          const text = await response.text();
+          showResult('license-table-result', '✗ Erro: ' + response.status + '\n' + text, 'error');
+        }
+      } catch (err) {
+        showResult('license-table-result', '✗ Erro: ' + err.message, 'error');
+      }
+    };
+
+    window.testLicenseAuth = async function() {
+      const email = document.getElementById('license-email').value;
+      const password = document.getElementById('license-password').value;
+      
+      if (!email || !password) {
+        showResult('license-auth-result', '✗ Informe email e senha', 'error');
+        return;
+      }
+      
+      try {
+        const response = await fetch(
+          `${LICENSE_URL}/rest/v1/licenses?login_email=eq.${encodeURIComponent(email.toLowerCase())}&select=*`,
+          {
+            headers: {
+              apikey: LICENSE_KEY,
+              Authorization: `Bearer ${LICENSE_KEY}`,
+            }
+          }
+        );
+        
+        const data = await response.json();
+        
+        if (Array.isArray(data) && data.length > 0) {
+          const license = data[0];
+          showResult('license-auth-result', 
+            `✓ Usuário encontrado!\n` +
+            `Empresa: ${license.company_name}\n` +
+            `License Key: ${license.license_key}\n` +
+            `Status: ${license.status}\n` +
+            `Owner: ${license.owner_name || 'N/A'}`,
+            'success'
+          );
+        } else {
+          showResult('license-auth-result', '✗ Usuário não encontrado na tabela licenses', 'error');
+        }
+      } catch (err) {
+        showResult('license-auth-result', '✗ Erro: ' + err.message, 'error');
+      }
+    };
+
+    // ==================== TESTES MOBILE ====================
+
+    window.testMobileConnection = async function() {
+      try {
+        const response = await fetch(`${MOBILE_URL}/rest/v1/`, {
+          headers: {
+            apikey: MOBILE_KEY,
+            Authorization: `Bearer ${MOBILE_KEY}`,
+          }
+        });
+        
+        if (response.ok) {
+          showResult('mobile-connection-result', '✓ Conexão estabelecida com sucesso (Status: ' + response.status + ')', 'success');
+        } else {
+          showResult('mobile-connection-result', '✗ Erro na conexão: ' + response.status + ' ' + response.statusText, 'error');
+        }
+      } catch (err) {
+        showResult('mobile-connection-result', '✗ Erro de rede: ' + err.message, 'error');
+      }
+    };
+
+    window.testMobileSchema = async function() {
+      const tables = ['empresas', 'categorias', 'produtos', 'funcionarios'];
+      let results = [];
+      
+      for (const table of tables) {
+        try {
+          const response = await fetch(`${MOBILE_URL}/rest/v1/${table}?limit=1`, {
+            headers: {
+              apikey: MOBILE_KEY,
+              Authorization: `Bearer ${MOBILE_KEY}`,
+              'Accept-Profile': 'mobile_sync',
+              'Content-Profile': 'mobile_sync',
+            }
+          });
+          
+          if (response.ok) {
+            results.push(`✓ ${table}: acessível`);
+          } else {
+            results.push(`✗ ${table}: erro ${response.status}`);
+          }
+        } catch (err) {
+          results.push(`✗ ${table}: erro de rede (${err.message})`);
+        }
+      }
+      
+      showResult('mobile-schema-result', results.join('\n'), results.every(r => r.startsWith('✓')) ? 'success' : 'error');
+    };
+
+    window.testMobileData = async function() {
+      try {
+        const response = await fetch(
+          `${MOBILE_URL}/rest/v1/produtos?limit=3`,
+          {
+            headers: {
+              apikey: MOBILE_KEY,
+              Authorization: `Bearer ${MOBILE_KEY}`,
+              'Accept-Profile': 'mobile_sync',
+              'Content-Profile': 'mobile_sync',
+            }
+          }
+        );
+        
+        if (response.ok) {
+          const data = await response.json();
+          showResult('mobile-data-result', 
+            `✓ Leitura bem-sucedida. ${data.length} produtos encontrados.\n` +
+            `Exemplo: ${data.length > 0 ? JSON.stringify(data[0]).substring(0, 150) + '...' : 'Nenhum dado'}`,
+            'success'
+          );
+        } else {
+          showResult('mobile-data-result', '✗ Erro na leitura: ' + response.status, 'error');
+        }
+      } catch (err) {
+        showResult('mobile-data-result', '✗ Erro: ' + err.message, 'error');
+      }
+    };
+
+    // ==================== TESTE COMPLETO ====================
+
+    window.runCompleteTest = async function() {
+      showResult('complete-result', 'Executando testes...', 'info');
+      
+      let results = [];
+      
+      // Teste Licenças
+      try {
+        const licConn = await fetch(`${LICENSE_URL}/rest/v1/`, {
+          headers: { apikey: LICENSE_KEY, Authorization: `Bearer ${LICENSE_KEY}` }
+        });
+        results.push(`Licenças - Conexão: ${licConn.ok ? '✓ OK' : '✗ FALHOU (' + licConn.status + ')'}`);
+        
+        const licTable = await fetch(`${LICENSE_URL}/rest/v1/licenses?limit=1`, {
+          headers: { apikey: LICENSE_KEY, Authorization: `Bearer ${LICENSE_KEY}` }
+        });
+        results.push(`Licenças - Tabela: ${licTable.ok ? '✓ OK' : '✗ FALHOU (' + licTable.status + ')'}`);
+      } catch (err) {
+        results.push(`Licenças - Erro: ${err.message}`);
+      }
+      
+      // Teste Mobile
+      try {
+        const mobConn = await fetch(`${MOBILE_URL}/rest/v1/`, {
+          headers: { apikey: MOBILE_KEY, Authorization: `Bearer ${MOBILE_KEY}` }
+        });
+        results.push(`Mobile - Conexão: ${mobConn.ok ? '✓ OK' : '✗ FALHOU (' + mobConn.status + ')'}`);
+        
+        const mobSchema = await fetch(`${MOBILE_URL}/rest/v1/produtos?limit=1`, {
+          headers: { 
+            apikey: MOBILE_KEY, 
+            Authorization: `Bearer ${MOBILE_KEY}`,
+            'Accept-Profile': 'mobile_sync',
+            'Content-Profile': 'mobile_sync',
+          }
+        });
+        results.push(`Mobile - Schema: ${mobSchema.ok ? '✓ OK' : '✗ FALHOU (' + mobSchema.status + ')'}`);
+      } catch (err) {
+        results.push(`Mobile - Erro: ${err.message}`);
+      }
+      
+      const allOk = results.every(r => r.includes('✓ OK'));
+      showResult('complete-result', results.join('\n'), allOk ? 'success' : 'error');
+    };
+  </script>
+</body>
+</html>

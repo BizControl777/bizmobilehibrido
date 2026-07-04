@@ -48,6 +48,20 @@ import {
   isOfflineId,
 } from "./offline-db.js";
 
+import {
+  isSupabaseSyncEnabled,
+  supabaseAuthLogin,
+  onLoginSync,
+  startRealtimeSync,
+  stopRealtimeSync,
+  schedulePush,
+  flushPushQueue,
+  fullSupabaseSync,
+  getSupabaseSyncStatus,
+} from "./supabase-sync.js";
+
+import { setLicenseKey, getLicenseKey } from "./supabase-config.js";
+
 // =============================================
 // CONFIGURAÇÃO
 // =============================================
@@ -59,8 +73,8 @@ import {
 const DEFAULT_REMOTE_SERVER_URL = "https://bizcontrol360.onrender.com";
 
 /**
- * v1.1.1: dados operacionais (produtos, vendas, caixa, etc.) ficam só no IndexedDB.
- * O servidor Render serve auth + licença. Activar em v1.1.2 com Supabase mobile_sync.
+ * v1.1.2: sync operacional via Supabase mobile_sync (directo).
+ * O servidor Render continua a servir licença legacy quando Supabase sync está off.
  */
 export const ENABLE_OPERATIONAL_SERVER_SYNC = false;
 
@@ -102,6 +116,7 @@ let _abortController = new AbortController();
 export function invalidateApiSession() {
   _sessionId += 1;
   _syncInProgress = false;
+  stopRealtimeSync();
   try {
     _abortController.abort();
   } catch (_) {
@@ -127,6 +142,17 @@ export function initWebApiBridge() {
 
     window.addEventListener("online", onCameOnline);
     window.addEventListener("offline", onWentOffline);
+
+    // Restaurar sync Supabase se sessão activa
+    if (isSupabaseSyncEnabled() && getLicenseKey() && localStorage.getItem("biz_user") && navigator.onLine) {
+      const token = localStorage.getItem("auth_token") || "";
+      if (!token.startsWith("offline_")) {
+        setTimeout(async () => {
+          await startRealtimeSync(handleRemoteSyncChange);
+          await triggerSync();
+        }, 1500);
+      }
+    }
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.addEventListener("message", (event) => {
@@ -157,6 +183,11 @@ export async function ensureWebApiReady() {
 
 function onCameOnline() {
   console.log("[WebBridge] Conexão restaurada.");
+  if (isSupabaseSyncEnabled() && getLicenseKey() && !isOfflineSession()) {
+    showSyncBanner("sync");
+    triggerSync();
+    return;
+  }
   if (!ENABLE_OPERATIONAL_SERVER_SYNC) {
     showSyncBanner("hidden");
     return;
@@ -225,8 +256,28 @@ export async function triggerSync() {
 async function triggerSyncInternal() {
   if (_syncInProgress || !navigator.onLine) return;
 
+  // v1.1.2: Supabase sync directo
+  if (isSupabaseSyncEnabled() && getLicenseKey() && !isOfflineSession()) {
+    const token = localStorage.getItem("auth_token");
+    if (!token || !localStorage.getItem("biz_user")) return;
+
+    const syncSession = _sessionId;
+    _syncInProgress = true;
+    try {
+      await fullSupabaseSync();
+      if (syncSession !== _sessionId) return;
+      showSyncBanner("done");
+      window.dispatchEvent(new CustomEvent("biz-supabase-sync", { detail: { source: "full" } }));
+    } catch (err) {
+      console.error("[WebBridge] Erro Supabase sync:", err);
+    } finally {
+      if (syncSession === _sessionId) _syncInProgress = false;
+    }
+    return;
+  }
+
   if (!ENABLE_OPERATIONAL_SERVER_SYNC) {
-    console.log("[WebBridge] Sync operacional desactivada (v1.1.1). Dados locais preservados.");
+    console.log("[WebBridge] Sync operacional desactivada. Dados locais preservados.");
     return;
   }
 
@@ -303,7 +354,31 @@ function isOfflineSession() {
 }
 
 function useLocalOperationalData() {
+  if (isSupabaseSyncEnabled() && getLicenseKey() && !isOfflineSession()) {
+    return true; // CRUD local + push Supabase imediato
+  }
   return !ENABLE_OPERATIONAL_SERVER_SYNC || isOfflineSession();
+}
+
+function notifySupabasePush(entityType, record, operation = "upsert") {
+  if (isSupabaseSyncEnabled() && getLicenseKey() && navigator.onLine && !isOfflineSession()) {
+    schedulePush(entityType, record, operation);
+  }
+}
+
+async function handleRemoteSyncChange() {
+  window.dispatchEvent(new CustomEvent("biz-supabase-sync", { detail: { source: "realtime" } }));
+}
+
+async function initSupabaseAfterLogin(licenseKey) {
+  if (!isSupabaseSyncEnabled() || !licenseKey) return;
+  try {
+    await onLoginSync(licenseKey);
+    await startRealtimeSync(handleRemoteSyncChange);
+    console.log("[WebBridge] Supabase sync activo para licença:", licenseKey);
+  } catch (err) {
+    console.error("[WebBridge] Falha ao iniciar Supabase sync:", err.message);
+  }
 }
 
 async function queueOperationalSync(method, endpoint, data, description = "") {
@@ -525,6 +600,28 @@ export function createWebApi() {
         return loginOffline(email, password);
       }
 
+      // v1.1.2: Login directo Supabase Mobile
+      if (isSupabaseSyncEnabled()) {
+        try {
+          const { user, license } = await supabaseAuthLogin(email, password);
+          const token = `supabase_${btoa(JSON.stringify({ email: user.email, licenseKey: license.license_key }))}`;
+          localStorage.setItem("auth_token", token);
+          localStorage.setItem("biz_user", JSON.stringify(user));
+          setLicenseKey(license.license_key);
+
+          await upsertUsuarioOffline({
+            ...user,
+            _offline_password_hash: password,
+          });
+
+          await initSupabaseAfterLogin(license.license_key);
+          return user;
+        } catch (supaErr) {
+          if (supaErr?.message === "STALE_REQUEST_IGNORED") throw supaErr;
+          console.warn("[WebBridge] Login Supabase falhou, tentando servidor remoto:", supaErr.message);
+        }
+      }
+
       try {
         const data = await request("POST", "/auth/login", { email, senha: password, isOnline: true });
         if (data.token) {
@@ -538,6 +635,17 @@ export function createWebApi() {
           _offline_password_hash: password,
         });
         localStorage.setItem("biz_user", JSON.stringify(data.user));
+
+        // Se licença disponível no cache, activar sync Supabase
+        const cached = localStorage.getItem("biz_license_cache");
+        if (cached && isSupabaseSyncEnabled()) {
+          try {
+            const lic = JSON.parse(cached);
+            if (lic.license_key) await initSupabaseAfterLogin(lic.license_key);
+          } catch (_) {
+            /* ignore */
+          }
+        }
 
         return data.user;
       } catch (err) {
@@ -599,7 +707,9 @@ export function createWebApi() {
 
       if (useLocalOperationalData()) {
         await queueOperationalSync("POST", "/produtos", produto, `Adicionar produto: ${produto.nome}`);
-        return saveOfflineProduct(false);
+        const saved = await saveOfflineProduct(false);
+        notifySupabasePush("produto", offlineProduct);
+        return saved;
       }
 
       try {
@@ -624,7 +734,10 @@ export function createWebApi() {
       await ensureWebApiReady();
       if (useLocalOperationalData()) {
         await queueOperationalSync("PUT", `/produtos/${id}`, dados, `Atualizar produto ID ${id}`);
-        await updateProdutoOffline(id, dados);
+        const updated = await updateProdutoOffline(id, dados);
+        const full = await getProdutosOffline();
+        const record = full.find((p) => String(p.id) === String(id));
+        if (record) notifySupabasePush("produto", { ...record, ...dados, id });
         return { ...dados, id };
       }
       try {
@@ -646,7 +759,9 @@ export function createWebApi() {
       if (useLocalOperationalData()) {
         await queueOperationalSync("DELETE", `/produtos/${id}`, {}, `Eliminar produto ID ${id}`);
         const produtos = await getProdutosOffline();
+        const removed = produtos.find((p) => String(p.id) === String(id));
         await saveProdutos(produtos.filter((p) => String(p.id) !== String(id)));
+        if (removed) notifySupabasePush("produto", removed, "delete");
         return { success: true, _offline: true };
       }
       try {
@@ -691,6 +806,7 @@ export function createWebApi() {
         const newCat = { id: `offline_${Date.now()}`, nome, _offline: true };
         const cats = await getCategoriasOffline();
         await saveCategorias([...cats, newCat]);
+        notifySupabasePush("categoria", newCat);
         return newCat;
       }
       try {
@@ -733,6 +849,7 @@ export function createWebApi() {
       await ensureWebApiReady();
       if (useLocalOperationalData()) {
         const offlineVenda = await addVendaOffline(venda);
+        notifySupabasePush("venda", offlineVenda);
         if (window.showNotificationWrapper) {
           window.showNotificationWrapper("Venda registada localmente.", "success");
         }
@@ -795,7 +912,9 @@ export function createWebApi() {
       await ensureWebApiReady();
       if (useLocalOperationalData()) {
         await queueOperationalSync("POST", "/movimentacoes", movimento, "Movimento de stock offline");
-        return addMovimentoOffline(movimento);
+        const saved = await addMovimentoOffline(movimento);
+        notifySupabasePush("movimento", saved);
+        return saved;
       }
       try {
         const result = await request("POST", "/movimentacoes", movimento);
@@ -847,7 +966,9 @@ export function createWebApi() {
       };
       if (useLocalOperationalData()) {
         await queueOperationalSync("POST", "/reservas", payload, "Reserva offline");
-        return addReservaOffline(payload);
+        const saved = await addReservaOffline(payload);
+        notifySupabasePush("reserva", saved);
+        return saved;
       }
       try {
         return await request("POST", "/reservas", payload);
@@ -864,7 +985,9 @@ export function createWebApi() {
       await ensureWebApiReady();
       if (useLocalOperationalData()) {
         await queueOperationalSync("PUT", `/reservas/${id}/status`, { status }, `Atualizar reserva ${id}`);
-        return updateReservaStatusOffline(id, status);
+        const saved = await updateReservaStatusOffline(id, status);
+        notifySupabasePush("reserva", saved);
+        return saved;
       }
       try {
         return await request("PUT", `/reservas/${id}/status`, { status });
@@ -926,7 +1049,9 @@ export function createWebApi() {
 
       if (useLocalOperationalData()) {
         await queueOperationalSync("POST", "/usuarios", dados, "Adicionar utilizador");
-        return saveOfflineUser(false);
+        const saved = await saveOfflineUser(false);
+        notifySupabasePush("funcionario", offlineUser);
+        return saved;
       }
 
       try {
@@ -963,6 +1088,7 @@ export function createWebApi() {
 
       if (useLocalOperationalData()) {
         await queueOperationalSync("PUT", `/usuarios/${id}`, dados, `Atualizar utilizador ${id}`);
+        notifySupabasePush("funcionario", localUpdated);
         return localUpdated;
       }
 
@@ -996,6 +1122,7 @@ export function createWebApi() {
 
       if (useLocalOperationalData()) {
         await queueOperationalSync("DELETE", `/usuarios/${id}`, {}, `Eliminar utilizador ${id}`);
+        notifySupabasePush("funcionario", { id }, "delete");
         return { success: true, _offline: true };
       }
 
@@ -1041,7 +1168,9 @@ export function createWebApi() {
       await ensureWebApiReady();
       if (useLocalOperationalData()) {
         await queueOperationalSync("PUT", "/empresa", dados, "Atualizar dados da empresa");
-        await saveEmpresa({ ...dados, id: dados.id || 1 });
+        const saved = { ...dados, id: dados.id || 1 };
+        await saveEmpresa(saved);
+        notifySupabasePush("empresa", saved);
         return { ...dados, _offline: true };
       }
       try {
@@ -1078,7 +1207,9 @@ export function createWebApi() {
       await ensureWebApiReady();
       if (useLocalOperationalData()) {
         await queueOperationalSync("POST", "/caixas/abrir", { valor_inicial: valorInicial }, "Abrir caixa");
-        return abrirCaixaOffline(valorInicial, getSessionUserName());
+        const saved = await abrirCaixaOffline(valorInicial, getSessionUserName());
+        notifySupabasePush("caixa", saved);
+        return saved;
       }
       try {
         return await request("POST", "/caixas/abrir", { valor_inicial: valorInicial });
@@ -1095,7 +1226,9 @@ export function createWebApi() {
       await ensureWebApiReady();
       if (useLocalOperationalData()) {
         await queueOperationalSync("POST", "/caixas/reabrir", { id }, `Reabrir caixa ${id}`);
-        return reabrirCaixaOffline(id);
+        const saved = await reabrirCaixaOffline(id);
+        notifySupabasePush("caixa", saved);
+        return saved;
       }
       try {
         return await request("POST", "/caixas/reabrir", { id });
@@ -1123,7 +1256,9 @@ export function createWebApi() {
           { id, valor_fechamento: valorFechamento, observacoes },
           `Fechar caixa ${id}`
         );
-        return fecharCaixaOffline(id, valorFechamento, observacoes, valorEsperado);
+        const saved = await fecharCaixaOffline(id, valorFechamento, observacoes, valorEsperado);
+        notifySupabasePush("caixa", saved);
+        return saved;
       }
       try {
         return await request("POST", "/caixas/fechar", { id, valor_fechamento: valorFechamento, observacoes });
@@ -1141,7 +1276,9 @@ export function createWebApi() {
             { id, valor_fechamento: valorFechamento, observacoes },
             `Fechar caixa ${id}`
           );
-          return fecharCaixaOffline(id, valorFechamento, observacoes, valorEsperado);
+          const saved = await fecharCaixaOffline(id, valorFechamento, observacoes, valorEsperado);
+          notifySupabasePush("caixa", saved);
+          return saved;
         }
         throw err;
       }
@@ -1185,7 +1322,9 @@ export function createWebApi() {
       await ensureWebApiReady();
       if (useLocalOperationalData()) {
         await queueOperationalSync("POST", "/financeiro", dados, "Lançamento financeiro offline");
-        return addFinanceiroOffline(dados);
+        const saved = await addFinanceiroOffline(dados);
+        notifySupabasePush("financeiro", saved);
+        return saved;
       }
       try {
         return await request("POST", "/financeiro", dados);
@@ -1219,6 +1358,7 @@ export function createWebApi() {
       try {
         const status = await request("GET", "/license/status");
         localStorage.setItem("biz_license_cache", JSON.stringify(status));
+        if (status.license_key) setLicenseKey(status.license_key);
         return status;
       } catch (err) {
         if (isOfflineError(err)) {
@@ -1233,7 +1373,9 @@ export function createWebApi() {
     },
 
     async activateLicense(license_key, company_name, phone) {
-      return request("POST", "/activate", { license_key, company_name, phone });
+      const result = await request("POST", "/activate", { license_key, company_name, phone });
+      if (license_key) setLicenseKey(license_key);
+      return result;
     },
 
     async validateLicense(license_key, version = "1.0.0") {
@@ -1267,6 +1409,14 @@ export function createWebApi() {
 
     async blockLicenseRemote(license_key, status) {
       return request("POST", "/block", { license_key, status, api_key: "chave_mestra_bizcontrol" });
+    },
+
+    async getSupabaseSyncInfo() {
+      return getSupabaseSyncStatus();
+    },
+
+    async triggerSupabaseSync() {
+      return fullSupabaseSync();
     },
   };
 }
