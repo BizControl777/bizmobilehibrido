@@ -1,0 +1,15 @@
+-- Desabilitar RLS para permitir acesso total (ambiente de teste)
+-- Execute no SQL Editor do projeto chraknilhnoknuevukng
+
+ALTER TABLE public.licenses DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.devices DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.empresas DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.categorias DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.produtos DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.funcionarios DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.vendas DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.caixas DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.financeiro DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.id_map DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.sync_log DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.sync_state DISABLE ROW LEVEL SECURITY;

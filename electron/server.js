@@ -274,6 +274,13 @@ function initDatabase() {
       empresa_id INTEGER,
       total REAL NOT NULL,
       status TEXT DEFAULT 'concluida',
+      metodo_pagamento TEXT DEFAULT 'dinheiro',
+      status_pagamento TEXT DEFAULT 'pago',
+      cliente_nome TEXT DEFAULT 'Cliente balcão',
+      cliente_contacto TEXT,
+      valor_recebido REAL DEFAULT 0,
+      troco REAL DEFAULT 0,
+      caixa_id INTEGER,
       criado_em DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY(usuario_id) REFERENCES usuarios(id),
       FOREIGN KEY(empresa_id) REFERENCES empresas(id)
@@ -286,6 +293,7 @@ function initDatabase() {
       quantidade REAL NOT NULL,
       preco_unitario REAL NOT NULL,
       total REAL NOT NULL,
+      subtotal REAL DEFAULT 0,
       FOREIGN KEY(venda_id) REFERENCES vendas(id),
       FOREIGN KEY(produto_id) REFERENCES produtos(id)
     );
@@ -298,7 +306,9 @@ function initDatabase() {
       quantidade REAL,
       usuario_id INTEGER,
       descricao TEXT,
+      motivo TEXT,
       criado_em DATETIME DEFAULT CURRENT_TIMESTAMP,
+      data_movimento DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY(produto_id) REFERENCES produtos(id),
       FOREIGN KEY(usuario_id) REFERENCES usuarios(id),
       FOREIGN KEY(empresa_id) REFERENCES empresas(id)
@@ -315,6 +325,7 @@ function initDatabase() {
       status TEXT DEFAULT 'Activa',
       criado_em DATETIME DEFAULT CURRENT_TIMESTAMP,
       atualizado_em DATETIME,
+      data_reserva DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY(usuario_id) REFERENCES usuarios(id),
       FOREIGN KEY(produto_id) REFERENCES produtos(id),
       FOREIGN KEY(empresa_id) REFERENCES empresas(id)
@@ -346,6 +357,8 @@ function initDatabase() {
   migrateReservasColumns();
   migrateCaixasColumns();
   createFinanceiroTable();
+  migrateItensVendaColumns();
+  migrateMovimentacoesStockColumns();
 
   // Inserir dados demo
   const row = db.prepare("SELECT COUNT(*) as count FROM usuarios").get();
@@ -481,12 +494,52 @@ function migrateUsuariosColumns() {
 
 function migrateReservasColumns() {
   const columns = [
+    ["usuario_id", "INTEGER"],
+    ["empresa_id", "INTEGER"],
     ["titular", "TEXT"],
     ["bi", "TEXT"],
+    ["status", "TEXT DEFAULT 'Activa'"],
+    ["criado_em", "DATETIME DEFAULT CURRENT_TIMESTAMP"],
+    ["atualizado_em", "DATETIME"],
+    ["data_reserva", "DATETIME DEFAULT CURRENT_TIMESTAMP"],
   ];
   columns.forEach(([name, type]) => {
     try {
       db.exec(`ALTER TABLE reservas ADD COLUMN ${name} ${type}`);
+    } catch (err) {
+      if (!String(err.message).includes("duplicate column")) {
+        // ignorar
+      }
+    }
+  });
+}
+
+function migrateItensVendaColumns() {
+  const columns = [
+    ["total", "REAL DEFAULT 0"],
+    ["subtotal", "REAL DEFAULT 0"],
+  ];
+  columns.forEach(([name, type]) => {
+    try {
+      db.exec(`ALTER TABLE itens_venda ADD COLUMN ${name} ${type}`);
+    } catch (err) {
+      if (!String(err.message).includes("duplicate column")) {
+        // ignorar
+      }
+    }
+  });
+}
+
+function migrateMovimentacoesStockColumns() {
+  const columns = [
+    ["descricao", "TEXT"],
+    ["motivo", "TEXT"],
+    ["criado_em", "DATETIME DEFAULT CURRENT_TIMESTAMP"],
+    ["data_movimento", "DATETIME DEFAULT CURRENT_TIMESTAMP"],
+  ];
+  columns.forEach(([name, type]) => {
+    try {
+      db.exec(`ALTER TABLE movimentacoes_stock ADD COLUMN ${name} ${type}`);
     } catch (err) {
       if (!String(err.message).includes("duplicate column")) {
         // ignorar
@@ -1576,13 +1629,13 @@ app.post("/api/vendas", verifyToken, (req, res) => {
 
       const vendaId = info.lastInsertRowid;
 
-      const stmtItem = db.prepare("INSERT INTO itens_venda (venda_id, produto_id, quantidade, preco_unitario, total) VALUES (?, ?, ?, ?, ?)");
+      const stmtItem = db.prepare("INSERT INTO itens_venda (venda_id, produto_id, quantidade, preco_unitario, total, subtotal) VALUES (?, ?, ?, ?, ?, ?)");
       const stmtUpdateStock = db.prepare("UPDATE produtos SET stock = stock - ? WHERE id = ? AND empresa_id = ?");
       const stmtMovStock = db.prepare("INSERT INTO movimentacoes_stock (produto_id, empresa_id, tipo, quantidade, usuario_id, descricao) VALUES (?, ?, ?, ?, ?, ?)");
 
       for (const item of itens) {
         const qty = Number(item.quantidade) || 0;
-        stmtItem.run(vendaId, item.produto_id, qty, item.preco_unitario, item.total);
+        stmtItem.run(vendaId, item.produto_id, qty, item.preco_unitario, item.total, item.total);
         stmtUpdateStock.run(qty, item.produto_id, req.empresaId);
         stmtMovStock.run(item.produto_id, req.empresaId, "venda", qty, req.userId, "Venda POS");
       }
@@ -1609,7 +1662,9 @@ app.post("/api/vendas", verifyToken, (req, res) => {
 app.get("/api/vendas", verifyToken, (req, res) => {
   try {
     const vendas = db.prepare(
-      `SELECT v.*, u.nome AS vendedor,
+      `SELECT v.*,
+              COALESCE(v.criado_em, v.data_venda) AS criado_em,
+              u.nome AS vendedor,
               COALESCE(v.total - SUM(iv.quantidade * COALESCE(p.preco_custo, 0)), v.total) AS lucro
        FROM vendas v
        LEFT JOIN usuarios u ON v.usuario_id = u.id
@@ -1617,7 +1672,7 @@ app.get("/api/vendas", verifyToken, (req, res) => {
        LEFT JOIN produtos p ON p.id = iv.produto_id
        WHERE v.empresa_id = ?
        GROUP BY v.id
-       ORDER BY v.criado_em DESC
+       ORDER BY COALESCE(v.criado_em, v.data_venda) DESC
        LIMIT 300`
     ).all(req.empresaId);
     
@@ -1635,6 +1690,8 @@ app.get("/api/vendas", verifyToken, (req, res) => {
 
     const vendasComItens = vendas.map(v => ({
       ...v,
+      // Normalizar criado_em para garantir filtros de data funcionem
+      criado_em: v.criado_em || v.data_venda || null,
       produtos: items
         .filter(i => i.venda_id === v.id)
         .map(i => ({

@@ -66,7 +66,9 @@ const formatSaleFromMovement = (movement) => {
 };
 
 const formatSaleFromVenda = (venda) => {
-  const data = venda.criado_em ? String(venda.criado_em).split("T")[0].split(" ")[0] : venda.data || "";
+  const data = venda.criado_em
+    ? String(venda.criado_em).split("T")[0].split(" ")[0]
+    : (venda.data_venda ? String(venda.data_venda).split("T")[0].split(" ")[0] : venda.data || "");
   return {
     id: venda.id,
     data,

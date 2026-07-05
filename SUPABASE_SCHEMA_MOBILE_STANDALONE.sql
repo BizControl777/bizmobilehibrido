@@ -453,6 +453,19 @@ ALTER TABLE mobile_sync.sync_log ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mobile_sync.sync_state ENABLE ROW LEVEL SECURITY;
 
 -- Políticas básicas para acesso anon (ajustar conforme necessário)
+-- DROP POLICY IF EXISTS antes de CREATE para evitar erro de duplicação
+DROP POLICY IF EXISTS "Allow anon read" ON mobile_sync.licenses;
+DROP POLICY IF EXISTS "Allow anon read" ON mobile_sync.empresas;
+DROP POLICY IF EXISTS "Allow anon read" ON mobile_sync.categorias;
+DROP POLICY IF EXISTS "Allow anon read" ON mobile_sync.produtos;
+DROP POLICY IF EXISTS "Allow anon read" ON mobile_sync.funcionarios;
+DROP POLICY IF EXISTS "Allow anon read" ON mobile_sync.vendas;
+DROP POLICY IF EXISTS "Allow anon read" ON mobile_sync.itens_venda;
+DROP POLICY IF EXISTS "Allow anon read" ON mobile_sync.movimentacoes_stock;
+DROP POLICY IF EXISTS "Allow anon read" ON mobile_sync.reservas;
+DROP POLICY IF EXISTS "Allow anon read" ON mobile_sync.caixas;
+DROP POLICY IF EXISTS "Allow anon read" ON mobile_sync.financeiro;
+
 CREATE POLICY "Allow anon read" ON mobile_sync.licenses FOR SELECT TO anon USING (true);
 CREATE POLICY "Allow anon read" ON mobile_sync.empresas FOR SELECT TO anon USING (true);
 CREATE POLICY "Allow anon read" ON mobile_sync.categorias FOR SELECT TO anon USING (true);
@@ -465,6 +478,18 @@ CREATE POLICY "Allow anon read" ON mobile_sync.reservas FOR SELECT TO anon USING
 CREATE POLICY "Allow anon read" ON mobile_sync.caixas FOR SELECT TO anon USING (true);
 CREATE POLICY "Allow anon read" ON mobile_sync.financeiro FOR SELECT TO anon USING (true);
 
+DROP POLICY IF EXISTS "Allow anon insert" ON mobile_sync.licenses;
+DROP POLICY IF EXISTS "Allow anon insert" ON mobile_sync.empresas;
+DROP POLICY IF EXISTS "Allow anon insert" ON mobile_sync.categorias;
+DROP POLICY IF EXISTS "Allow anon insert" ON mobile_sync.produtos;
+DROP POLICY IF EXISTS "Allow anon insert" ON mobile_sync.funcionarios;
+DROP POLICY IF EXISTS "Allow anon insert" ON mobile_sync.vendas;
+DROP POLICY IF EXISTS "Allow anon insert" ON mobile_sync.itens_venda;
+DROP POLICY IF EXISTS "Allow anon insert" ON mobile_sync.movimentacoes_stock;
+DROP POLICY IF EXISTS "Allow anon insert" ON mobile_sync.reservas;
+DROP POLICY IF EXISTS "Allow anon insert" ON mobile_sync.caixas;
+DROP POLICY IF EXISTS "Allow anon insert" ON mobile_sync.financeiro;
+
 CREATE POLICY "Allow anon insert" ON mobile_sync.licenses FOR INSERT TO anon WITH CHECK (true);
 CREATE POLICY "Allow anon insert" ON mobile_sync.empresas FOR INSERT TO anon WITH CHECK (true);
 CREATE POLICY "Allow anon insert" ON mobile_sync.categorias FOR INSERT TO anon WITH CHECK (true);
@@ -476,6 +501,18 @@ CREATE POLICY "Allow anon insert" ON mobile_sync.movimentacoes_stock FOR INSERT 
 CREATE POLICY "Allow anon insert" ON mobile_sync.reservas FOR INSERT TO anon WITH CHECK (true);
 CREATE POLICY "Allow anon insert" ON mobile_sync.caixas FOR INSERT TO anon WITH CHECK (true);
 CREATE POLICY "Allow anon insert" ON mobile_sync.financeiro FOR INSERT TO anon WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Allow anon update" ON mobile_sync.licenses;
+DROP POLICY IF EXISTS "Allow anon update" ON mobile_sync.empresas;
+DROP POLICY IF EXISTS "Allow anon update" ON mobile_sync.categorias;
+DROP POLICY IF EXISTS "Allow anon update" ON mobile_sync.produtos;
+DROP POLICY IF EXISTS "Allow anon update" ON mobile_sync.funcionarios;
+DROP POLICY IF EXISTS "Allow anon update" ON mobile_sync.vendas;
+DROP POLICY IF EXISTS "Allow anon update" ON mobile_sync.itens_venda;
+DROP POLICY IF EXISTS "Allow anon update" ON mobile_sync.movimentacoes_stock;
+DROP POLICY IF EXISTS "Allow anon update" ON mobile_sync.reservas;
+DROP POLICY IF EXISTS "Allow anon update" ON mobile_sync.caixas;
+DROP POLICY IF EXISTS "Allow anon update" ON mobile_sync.financeiro;
 
 CREATE POLICY "Allow anon update" ON mobile_sync.licenses FOR UPDATE TO anon USING (true) WITH CHECK (true);
 CREATE POLICY "Allow anon update" ON mobile_sync.empresas FOR UPDATE TO anon USING (true) WITH CHECK (true);

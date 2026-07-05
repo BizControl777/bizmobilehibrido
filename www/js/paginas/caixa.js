@@ -142,87 +142,280 @@ async function renderDashboardCaixa(el) {
   }, { dinheiro: 0, mpesa: 0, emola: 0, cartao: 0, transferencia: 0, total: 0 });
 
   const valorEsperado = Number(caixa.valor_inicial) + totais.dinheiro;
+  const abertoEm = new Date(caixa.aberto_em);
+  const duracao = Math.floor((Date.now() - abertoEm.getTime()) / 60000);
+  const duracaoStr = duracao < 60 ? `${duracao}min` : `${Math.floor(duracao/60)}h ${duracao%60}min`;
+
+  const metodos = [
+    { key: "dinheiro",      label: "Dinheiro",      icon: "fa-money-bill-1",     color: "#22c55e" },
+    { key: "mpesa",         label: "M-Pesa",         icon: "fa-mobile-screen",   color: "#3b82f6" },
+    { key: "emola",         label: "E-Mola",         icon: "fa-mobile-screen",   color: "#a855f7" },
+    { key: "cartao",        label: "Cartão",         icon: "fa-credit-card",     color: "#f59e0b" },
+    { key: "transferencia", label: "Transferência",  icon: "fa-building-columns", color: "#64748b" },
+  ].filter(m => totais[m.key] > 0);
 
   el.innerHTML = `
-    <div class="page-header" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+    <style>
+      .cx-hero {
+        background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
+        border-radius: 16px;
+        padding: 24px;
+        margin-bottom: 20px;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        flex-wrap: wrap;
+        gap: 16px;
+        position: relative;
+        overflow: hidden;
+      }
+      .cx-hero::before {
+        content: '';
+        position: absolute;
+        top: -40px; right: -40px;
+        width: 180px; height: 180px;
+        border-radius: 50%;
+        background: rgba(255,255,255,.04);
+      }
+      .cx-hero-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: rgba(34,197,94,.15);
+        border: 1px solid rgba(34,197,94,.35);
+        color: #4ade80;
+        border-radius: 20px;
+        padding: 4px 12px;
+        font-size: 12px;
+        font-weight: 600;
+        margin-bottom: 8px;
+      }
+      .cx-hero-badge .dot {
+        width: 7px; height: 7px;
+        border-radius: 50%;
+        background: #4ade80;
+        animation: pulse-dot 1.5s infinite;
+      }
+      @keyframes pulse-dot {
+        0%,100% { opacity:1; transform:scale(1); }
+        50% { opacity:.5; transform:scale(1.4); }
+      }
+      .cx-hero-title { font-size: 22px; font-weight: 700; color: #fff; margin: 0 0 4px; }
+      .cx-hero-sub { font-size: 13px; color: rgba(255,255,255,.6); margin: 0; }
+      .cx-hero-duration {
+        background: rgba(255,255,255,.08);
+        border-radius: 10px;
+        padding: 10px 16px;
+        text-align: center;
+        min-width: 90px;
+      }
+      .cx-hero-duration .dur-val { font-size: 20px; font-weight: 700; color: #fff; }
+      .cx-hero-duration .dur-label { font-size: 11px; color: rgba(255,255,255,.5); margin-top: 2px; }
+
+      .cx-metrics {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+        gap: 14px;
+        margin-bottom: 20px;
+      }
+      .cx-metric-card {
+        background: var(--bg2);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 18px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        transition: transform .15s, box-shadow .15s;
+      }
+      .cx-metric-card:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,0,0,.15); }
+      .cx-metric-icon {
+        width: 36px; height: 36px;
+        border-radius: 10px;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 16px;
+      }
+      .cx-metric-label { font-size: 12px; color: var(--text2); font-weight: 500; }
+      .cx-metric-value { font-size: 20px; font-weight: 700; color: var(--text); line-height: 1; }
+      .cx-metric-value.green { color: #22c55e; }
+      .cx-metric-value.blue  { color: #3b82f6; }
+      .cx-metric-value.amber { color: #f59e0b; }
+      .cx-metric-value.purple{ color: #a855f7; }
+
+      .cx-methods-card {
+        background: var(--bg2);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 20px;
+        margin-bottom: 16px;
+      }
+      .cx-methods-title {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--text);
+        margin-bottom: 16px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .cx-method-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 0;
+        border-bottom: 1px solid var(--border);
+      }
+      .cx-method-row:last-child { border-bottom: none; }
+      .cx-method-left { display: flex; align-items: center; gap: 10px; }
+      .cx-method-dot {
+        width: 32px; height: 32px;
+        border-radius: 8px;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 13px;
+      }
+      .cx-method-name { font-size: 14px; font-weight: 500; color: var(--text); }
+      .cx-method-amount { font-size: 15px; font-weight: 700; color: var(--text); }
+      .cx-method-bar-wrap {
+        width: 100%;
+        height: 4px;
+        background: var(--border);
+        border-radius: 4px;
+        margin-top: 4px;
+        overflow: hidden;
+      }
+      .cx-method-bar { height: 100%; border-radius: 4px; transition: width .4s ease; }
+
+      .cx-empty-methods {
+        text-align: center;
+        padding: 20px;
+        color: var(--text2);
+        font-size: 13px;
+      }
+
+      .cx-close-card {
+        background: var(--bg2);
+        border: 1px solid var(--border);
+        border-top: 3px solid #3b82f6;
+        border-radius: 14px;
+        padding: 20px;
+        margin-bottom: 16px;
+      }
+      .cx-close-title { font-size: 15px; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+    </style>
+
+    <!-- HERO HEADER -->
+    <div class="cx-hero">
       <div>
-        <div class="page-title"><i class="fa-solid fa-cash-register" style="margin-right:8px"></i> Caixa Ativo</div>
-        <div class="page-sub">Aberto em ${new Date(caixa.aberto_em).toLocaleString()} por ${caixa.operador_abertura || "Operador"}</div>
+        <div class="cx-hero-badge">
+          <span class="dot"></span>
+          Sessão Activa
+        </div>
+        <h2 class="cx-hero-title"><i class="fa-solid fa-cash-register" style="margin-right:8px;opacity:.8"></i>Caixa Aberto</h2>
+        <p class="cx-hero-sub">
+          <i class="fa-regular fa-calendar" style="margin-right:4px"></i>
+          ${abertoEm.toLocaleDateString("pt-BR")} às ${abertoEm.toLocaleTimeString("pt-BR", {hour:"2-digit",minute:"2-digit"})}
+          &nbsp;·&nbsp;
+          <i class="fa-regular fa-user" style="margin-right:4px"></i>
+          ${caixa.operador_abertura || "Operador"}
+        </p>
       </div>
-      ${
-        STATE.role === "gestor"
-          ? `<button type="button" class="btn btn-sm btn-blue" id="btn-print-caixa-pdf"><i class="fa-solid fa-file-pdf"></i> PDF</button>`
-          : ""
+      <div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap">
+        <div class="cx-hero-duration">
+          <div class="dur-val">${duracaoStr}</div>
+          <div class="dur-label">Duração</div>
+        </div>
+        ${STATE.role === "gestor" ? `<button type="button" class="btn btn-sm btn-blue" id="btn-print-caixa-pdf" style="white-space:nowrap"><i class="fa-solid fa-file-pdf"></i> PDF</button>` : ""}
+      </div>
+    </div>
+
+    <!-- METRIC CARDS -->
+    <div class="cx-metrics">
+      <div class="cx-metric-card">
+        <div class="cx-metric-icon" style="background:rgba(34,197,94,.12);color:#22c55e"><i class="fa-solid fa-vault"></i></div>
+        <div class="cx-metric-label">Valor Inicial</div>
+        <div class="cx-metric-value">${fmt(caixa.valor_inicial)}</div>
+      </div>
+      <div class="cx-metric-card">
+        <div class="cx-metric-icon" style="background:rgba(59,130,246,.12);color:#3b82f6"><i class="fa-solid fa-arrow-trend-up"></i></div>
+        <div class="cx-metric-label">Total Vendido</div>
+        <div class="cx-metric-value blue">${fmt(totais.total)}</div>
+      </div>
+      <div class="cx-metric-card">
+        <div class="cx-metric-icon" style="background:rgba(245,158,11,.12);color:#f59e0b"><i class="fa-solid fa-coins"></i></div>
+        <div class="cx-metric-label">Dinheiro em Caixa</div>
+        <div class="cx-metric-value amber">${fmt(valorEsperado)}</div>
+      </div>
+      <div class="cx-metric-card">
+        <div class="cx-metric-icon" style="background:rgba(168,85,247,.12);color:#a855f7"><i class="fa-solid fa-receipt"></i></div>
+        <div class="cx-metric-label">Transações</div>
+        <div class="cx-metric-value purple">${vendas.length}</div>
+      </div>
+    </div>
+
+    <!-- MÉTODOS DE PAGAMENTO -->
+    <div class="cx-methods-card">
+      <div class="cx-methods-title">
+        <i class="fa-solid fa-chart-pie" style="color:var(--accent2)"></i>
+        Vendas por Método de Pagamento
+      </div>
+      ${metodos.length === 0
+        ? `<div class="cx-empty-methods"><i class="fa-solid fa-inbox" style="font-size:24px;margin-bottom:8px;display:block"></i>Nenhuma venda registada nesta sessão</div>`
+        : metodos.map(m => {
+          const pct = totais.total > 0 ? Math.round((totais[m.key] / totais.total) * 100) : 0;
+          return `
+          <div class="cx-method-row">
+            <div class="cx-method-left">
+              <div class="cx-method-dot" style="background:${m.color}22;color:${m.color}">
+                <i class="fa-solid ${m.icon}"></i>
+              </div>
+              <div>
+                <div class="cx-method-name">${m.label}</div>
+                <div class="cx-method-bar-wrap" style="width:100px">
+                  <div class="cx-method-bar" style="width:${pct}%;background:${m.color}"></div>
+                </div>
+              </div>
+            </div>
+            <div style="text-align:right">
+              <div class="cx-method-amount">${fmt(totais[m.key])}</div>
+              <div style="font-size:11px;color:var(--text2)">${pct}%</div>
+            </div>
+          </div>`;
+        }).join("")
       }
     </div>
 
-    <div class="stats-grid">
-      <div class="stat-card">
-        <div class="stat-label">Valor Inicial</div>
-        <div class="stat-value">${fmt(caixa.valor_inicial)}</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Total Vendido</div>
-        <div class="stat-value" style="color: var(--accent)">${fmt(totais.total)}</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Dinheiro em Caixa</div>
-        <div class="stat-value" style="color: var(--amber)">${fmt(valorEsperado)}</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Transações</div>
-        <div class="stat-value">${vendas.length}</div>
-      </div>
+    <!-- PAINEL DO VENDEDOR -->
+    ${STATE.role === "vendedor" ? `
+    <div class="cx-close-card" style="border-top-color:#64748b">
+      <div class="cx-close-title"><i class="fa-solid fa-circle-info" style="color:#64748b;margin-right:6px"></i>Informação</div>
+      <p class="page-sub" style="margin:0">O fechamento do caixa é realizado pelo gestor.
+      Valor esperado em dinheiro: <strong style="color:#f59e0b">${fmt(valorEsperado)}</strong></p>
     </div>
+    ` : ""}
 
-    <div class="caixa-dashboard-grid${STATE.role === "gestor" ? " has-close-panel" : ""}">
-      <div class="card">
-        <div class="card-title">Resumo por Método</div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr><th>Método</th><th style="text-align: right">Total</th></tr>
-            </thead>
-            <tbody>
-              <tr><td><i class="fa-solid fa-money-bill-1" style="color:var(--green)"></i> Dinheiro</td><td style="text-align: right; font-weight: 600">${fmt(totais.dinheiro)}</td></tr>
-              <tr><td><i class="fa-solid fa-mobile-screen" style="color:var(--accent2)"></i> M-Pesa</td><td style="text-align: right; font-weight: 600">${fmt(totais.mpesa)}</td></tr>
-              <tr><td><i class="fa-solid fa-mobile-screen" style="color:var(--purple)"></i> E-Mola</td><td style="text-align: right; font-weight: 600">${fmt(totais.emola)}</td></tr>
-              <tr><td><i class="fa-solid fa-credit-card" style="color:var(--amber)"></i> Cartão</td><td style="text-align: right; font-weight: 600">${fmt(totais.cartao)}</td></tr>
-              <tr><td><i class="fa-solid fa-building-columns" style="color:var(--text2)"></i> Transferência</td><td style="text-align: right; font-weight: 600">${fmt(totais.transferencia)}</td></tr>
-            </tbody>
-          </table>
-        </div>
+    <!-- PAINEL DE FECHAR (GESTOR) -->
+    ${STATE.role === "gestor" ? `
+    <div class="cx-close-card">
+      <div class="cx-close-title"><i class="fa-solid fa-lock" style="color:#3b82f6;margin-right:6px"></i>Fechar Caixa</div>
+      <p class="page-sub" style="margin-bottom:14px">Insira o valor físico contado no caixa (apenas dinheiro).</p>
+      <div class="field">
+        <label>Valor Contado (Dinheiro)</label>
+        <input id="cx-valor-contado" type="number" min="0" step="0.01" value="${valorEsperado}" style="font-size:18px;font-weight:bold;text-align:center"/>
       </div>
-
-      ${STATE.role === "vendedor" ? `
-      <div class="card" style="border-top: 4px solid var(--accent2)">
-        <div class="card-title">Informação</div>
-        <p class="page-sub" style="margin: 0">O fechamento do caixa é feito pelo gestor. Valor esperado em dinheiro: <strong>${fmt(valorEsperado)}</strong></p>
+      <div class="field" style="margin-top:10px">
+        <label>Observações</label>
+        <textarea id="cx-observacoes" placeholder="Opcional..." style="width:100%;min-height:70px;resize:vertical"></textarea>
       </div>
-      ` : ""}
-
-      ${STATE.role === "gestor" ? `
-      <div class="card" style="border-top: 4px solid var(--accent3)">
-        <div class="card-title">Fechar Caixa</div>
-        <p class="page-sub" style="margin-bottom: 15px">Insira o valor físico contado no caixa (apenas dinheiro).</p>
-        <div class="field">
-          <label>Valor Contado (Dinheiro)</label>
-          <input id="cx-valor-contado" type="number" min="0" step="0.01" value="${valorEsperado}" style="font-size: 18px; font-weight: bold; text-align: center;"/>
-        </div>
-        <div class="field" style="margin-top: 10px">
-          <label>Observações</label>
-          <textarea id="cx-observacoes" placeholder="Opcional..." style="width: 100%; min-height: 80px;"></textarea>
-        </div>
-        <div id="cx-preview-resultado" style="margin-top: 15px; padding: 10px; border-radius: 8px; text-align: center; background: var(--bg3); font-weight: 600;">
-           Diferença: MT 0.00
-        </div>
-        <button class="btn btn-blue" id="btn-fechar-caixa" style="width: 100%; justify-content: center; margin-top: 20px; padding: 12px;">
-          <i class="fa-solid fa-lock" style="margin-right:8px"></i> Finalizar Fechamento
-        </button>
+      <div id="cx-preview-resultado" style="margin-top:14px;padding:12px;border-radius:10px;text-align:center;background:var(--bg3);font-weight:700;font-size:15px;transition:all .2s">
+        Diferença: MT 0.00
       </div>
-      ` : ""}
+      <button class="btn btn-blue" id="btn-fechar-caixa" style="width:100%;justify-content:center;margin-top:16px;padding:14px;font-size:15px">
+        <i class="fa-solid fa-lock" style="margin-right:8px"></i>Finalizar Fechamento
+      </button>
     </div>
+    ` : ""}
   `;
+
 
   if (STATE.role === "gestor") {
     document.getElementById("btn-print-caixa-pdf")?.addEventListener("click", () => {

@@ -12,7 +12,7 @@ export const MOBILE_SYNC_SCHEMA = "mobile_sync";
  * Pode ser sobreescrita em runtime:
  *   localStorage.setItem('biz_supabase_anon_key', 'sua_chave')
  */
-const DEFAULT_ANON_KEY = "";
+const DEFAULT_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNocmFrbmlsaG5va251ZXZ1a25nIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMxMDU3NTUsImV4cCI6MjA5ODY4MTc1NX0.DJVxu3Ja2wM5M9TiDnJcyQHw2WTyItuicCVLqt-8e64";
 
 export function getSupabaseAnonKey() {
   try {

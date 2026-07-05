@@ -18,6 +18,13 @@ import {
   onNavigateMobile,
 } from "./mobile-ui.js";
 import { getSyncStatus } from "./offline-db.js";
+import {
+  supabaseAuthLogin,
+  isSupabaseSyncEnabled,
+  onLoginSync,
+  startRealtimeSync,
+  stopRealtimeSync,
+} from "./supabase-sync.js";
 
 // ──────────────────────────────────────────────
 // Deteção de ambiente: Electron vs. Web/Mobile
@@ -187,23 +194,6 @@ export async function doLogin() {
     initElectronApiBridge();
   }
 
-  const runLogin = () => {
-    if (window.api?.authLogin) {
-      return window.api.authLogin({ email, password });
-    }
-    if (IS_ELECTRON) {
-      return loginWithElectronApi(email, password);
-    }
-    throw new Error("Nenhuma API disponível. Verifique a configuração do servidor.");
-  };
-
-  if (!window.api?.authLogin && !window.electronAPI?.post) {
-    showNotification("API não disponível. Em modo web, verifique a URL do servidor.", "error");
-    return;
-  }
-
-  console.log("Iniciando login...", { hasElectronAPI: !!window.electronAPI?.post, hasApiAuthLogin: !!window.api?.authLogin });
-
   const btn = document.querySelector("#login-screen .btn-primary");
   if (btn) {
     btn.disabled = true;
@@ -212,8 +202,44 @@ export async function doLogin() {
   }
 
   let user;
+  let authType = "local";
+
   try {
-    user = await runLogin();
+    // Tentar login via Supabase primeiro (se configurado)
+    if (isSupabaseSyncEnabled()) {
+      console.log("[App] Tentando login via Supabase...");
+      try {
+        const supabaseResult = await supabaseAuthLogin(email, password);
+        user = supabaseResult.user;
+        authType = "supabase";
+        console.log("[App] Login Supabase bem-sucedido:", user);
+      } catch (supabaseErr) {
+        console.warn("[App] Login Supabase falhou, tentando API local:", supabaseErr.message);
+        // Continuar para API local
+      }
+    }
+
+    // Fallback para API local se Supabase falhar ou não estiver configurado
+    if (!user) {
+      const runLogin = () => {
+        if (window.api?.authLogin) {
+          return window.api.authLogin({ email, password });
+        }
+        if (IS_ELECTRON) {
+          return loginWithElectronApi(email, password);
+        }
+        throw new Error("Nenhuma API disponível. Verifique a configuração do servidor.");
+      };
+
+      if (!window.api?.authLogin && !window.electronAPI?.post) {
+        showNotification("API não disponível. Em modo web, verifique a URL do servidor.", "error");
+        return;
+      }
+
+      console.log("Iniciando login via API local...", { hasElectronAPI: !!window.electronAPI?.post, hasApiAuthLogin: !!window.api?.authLogin });
+      user = await runLogin();
+      authType = "local";
+    }
   } catch (error) {
     if (String(error?.message || "") === "STALE_REQUEST_IGNORED") return;
     console.error("Falha ao autenticar:", error);
@@ -239,7 +265,31 @@ export async function doLogin() {
   STATE.user = user;
   STATE.role = mapUserRole(user);
   localStorage.setItem("biz_user", JSON.stringify(user));
-  console.log("Login bem-sucedido. Role identificado:", STATE.role);
+  console.log("Login bem-sucedido. Role identificado:", STATE.role, "Auth type:", authType);
+
+  // Se login via Supabase, iniciar sincronização completa
+  if (authType === "supabase" && user.license_key) {
+    try {
+      console.log("[App] Iniciando sincronização Supabase...");
+      await onLoginSync(user.license_key);
+      showNotification("Dados sincronizados com sucesso!", "success");
+      
+      // Iniciar realtime sync para receber atualizações automáticas
+      await startRealtimeSync((event) => {
+        console.log("[App] Alteração remota recebida:", event);
+        // Recarregar dados quando houver mudanças
+        if (initVendedorPagesCallback) {
+          initVendedorPagesCallback(user).catch(err => {
+            console.error("[App] Erro ao recarregar dados após sync:", err);
+          });
+        }
+      });
+      console.log("[App] Realtime sync iniciado");
+    } catch (syncErr) {
+      console.error("[App] Erro na sincronização:", syncErr);
+      showNotification("Aviso: Sincronização não disponível. Modo offline activo.", "warning");
+    }
+  }
 
   await syncCaixaStatus();
 
@@ -300,6 +350,9 @@ export async function doLogin() {
 }
 
 export function logout() {
+  // Parar realtime sync do Supabase
+  stopRealtimeSync();
+  
   if (IS_WEB) {
     invalidateApiSession();
   }
@@ -311,6 +364,7 @@ export function logout() {
   try {
     localStorage.removeItem("auth_token");
     localStorage.removeItem("biz_user");
+    localStorage.removeItem("biz_license_key");
   } catch (_) {
     /* ignore */
   }
