@@ -228,7 +228,7 @@ export function renderSobreElvatech(el) {
       "fa-user-tie",
       `<div style="display:flex;flex-wrap:wrap;gap:16px">
         <div style="flex:1;min-width:200px;background:var(--bg3);border:1px solid var(--border);border-radius:var(--sm-r);padding:16px">
-          <strong style="display:block;margin-bottom:4px">Cleiton Ernesto Cumbane</strong>
+          <strong style="display:block;margin-bottom:4px">Cleiton Ernesto Cumbane (MR DEV)</strong>
           <span style="font-size:13px;color:var(--text2)">Co-fundador &amp; Desenvolvimento</span>
         </div>
         <div style="flex:1;min-width:200px;background:var(--bg3);border:1px solid var(--border);border-radius:var(--sm-r);padding:16px">

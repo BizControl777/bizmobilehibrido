@@ -212,36 +212,6 @@ async function renderDashboardCaixa(el) {
       .cx-hero-duration .dur-val { font-size: 20px; font-weight: 700; color: #fff; }
       .cx-hero-duration .dur-label { font-size: 11px; color: rgba(255,255,255,.5); margin-top: 2px; }
 
-      .cx-metrics {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-        gap: 14px;
-        margin-bottom: 20px;
-      }
-      .cx-metric-card {
-        background: var(--bg2);
-        border: 1px solid var(--border);
-        border-radius: 14px;
-        padding: 18px 16px;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        transition: transform .15s, box-shadow .15s;
-      }
-      .cx-metric-card:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,0,0,.15); }
-      .cx-metric-icon {
-        width: 36px; height: 36px;
-        border-radius: 10px;
-        display: flex; align-items: center; justify-content: center;
-        font-size: 16px;
-      }
-      .cx-metric-label { font-size: 12px; color: var(--text2); font-weight: 500; }
-      .cx-metric-value { font-size: 20px; font-weight: 700; color: var(--text); line-height: 1; }
-      .cx-metric-value.green { color: #22c55e; }
-      .cx-metric-value.blue  { color: #3b82f6; }
-      .cx-metric-value.amber { color: #f59e0b; }
-      .cx-metric-value.purple{ color: #a855f7; }
-
       .cx-methods-card {
         background: var(--bg2);
         border: 1px solid var(--border);

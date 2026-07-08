@@ -614,11 +614,31 @@ export function renderDashboard(el) {
       <div class="page-sub">Visão geral rápida do stock e vendas</div>
     </div>
     
-    <div class="cards-row cols4">
-      <div class="card"><div class="card-title">Receita Hoje</div><div class="metric green">${fmt(totalHoje)}</div><div class="metric-sub">${vendasHoje.length} vendas</div></div>
-      <div class="card"><div class="card-title">Lucro Hoje</div><div class="metric blue">${fmt(lucroHoje)}</div><div class="metric-sub">Margem ${totalHoje ? Math.round((lucroHoje / totalHoje) * 100) : 0}%</div></div>
-      <div class="card"><div class="card-title">Stock baixo</div><div class="metric ${stockDebilitado > 0 ? "amber" : "green"}">${stockDebilitado}</div><div class="metric-sub">produtos abaixo do mínimo</div></div>
-      <div class="card"><div class="card-title">Base de produtos</div><div class="metric">${currentProdutos.length}</div><div class="metric-sub">${currentProdutos.filter((p) => p.stock > 0).length} em stock</div></div>
+    <div class="cx-metrics">
+      <div class="cx-metric-card">
+        <div class="cx-metric-icon" style="background:rgba(34,197,94,.12);color:#22c55e"><i class="fa-solid fa-coins"></i></div>
+        <div class="cx-metric-label">Receita Hoje</div>
+        <div class="cx-metric-value green">${fmt(totalHoje)}</div>
+        <div class="cx-metric-sub">${vendasHoje.length} vendas</div>
+      </div>
+      <div class="cx-metric-card">
+        <div class="cx-metric-icon" style="background:rgba(59,130,246,.12);color:#3b82f6"><i class="fa-solid fa-chart-line"></i></div>
+        <div class="cx-metric-label">Lucro Hoje</div>
+        <div class="cx-metric-value blue">${fmt(lucroHoje)}</div>
+        <div class="cx-metric-sub">Margem ${totalHoje ? Math.round((lucroHoje / totalHoje) * 100) : 0}%</div>
+      </div>
+      <div class="cx-metric-card">
+        <div class="cx-metric-icon" style="background:rgba(245,158,11,.12);color:#f59e0b"><i class="fa-solid fa-triangle-exclamation"></i></div>
+        <div class="cx-metric-label">Stock baixo</div>
+        <div class="cx-metric-value ${stockDebilitado > 0 ? "amber" : "green"}">${stockDebilitado}</div>
+        <div class="cx-metric-sub">produtos abaixo do mínimo</div>
+      </div>
+      <div class="cx-metric-card">
+        <div class="cx-metric-icon" style="background:rgba(168,85,247,.12);color:#a855f7"><i class="fa-solid fa-boxes-stacked"></i></div>
+        <div class="cx-metric-label">Base de produtos</div>
+        <div class="cx-metric-value purple">${currentProdutos.length}</div>
+        <div class="cx-metric-sub">${currentProdutos.filter((p) => p.stock > 0).length} em stock</div>
+      </div>
     </div>
 
     ${renderCarouselSection("Produtos com Baixo Estoque", "fa-triangle-exclamation", lowStock)}
@@ -1281,35 +1301,36 @@ export async function renderFinancas(el) {
     </div>
 
     <!-- SUMÁRIO DE FLUXO DE CAIXA -->
-    <div class="cards-row cols3" style="margin-bottom:20px">
-      <div class="card">
-        <div class="card-title">Total Entradas</div>
-        <div class="metric green">${fmt(entradas)}</div>
-        <div class="metric-sub">Soma de todas as entradas</div>
+    <div class="cx-metrics">
+      <div class="cx-metric-card">
+        <div class="cx-metric-icon" style="background:rgba(34,197,94,.12);color:#22c55e"><i class="fa-solid fa-arrow-down"></i></div>
+        <div class="cx-metric-label">Total Entradas</div>
+        <div class="cx-metric-value green">${fmt(entradas)}</div>
+        <div class="cx-metric-sub">Soma de todas as entradas</div>
       </div>
-      <div class="card">
-        <div class="card-title">Total Saídas</div>
-        <div class="metric red">${fmt(saidas)}</div>
-        <div class="metric-sub">Despesas e salários pagos</div>
+      <div class="cx-metric-card">
+        <div class="cx-metric-icon" style="background:rgba(239,68,68,.12);color:#ef4444"><i class="fa-solid fa-arrow-up"></i></div>
+        <div class="cx-metric-label">Total Saídas</div>
+        <div class="cx-metric-value red">${fmt(saidas)}</div>
+        <div class="cx-metric-sub">Despesas e salários pagos</div>
       </div>
-      <div class="card">
-        <div class="card-title">Saldo Actual</div>
-        <div class="metric ${saldo >= 0 ? 'blue' : 'red'}">${fmt(saldo)}</div>
-        <div class="metric-sub">Entradas - Saídas</div>
+      <div class="cx-metric-card">
+        <div class="cx-metric-icon" style="background:rgba(59,130,246,.12);color:#3b82f6"><i class="fa-solid fa-scale-balanced"></i></div>
+        <div class="cx-metric-label">Saldo Actual</div>
+        <div class="cx-metric-value ${saldo >= 0 ? "blue" : "red"}">${fmt(saldo)}</div>
+        <div class="cx-metric-sub">Entradas - Saídas</div>
       </div>
-    </div>
-
-    <!-- DASHBOARD DE VENDAS (Existente) -->
-    <div class="cards-row cols2">
-      <div class="card">
-        <div class="card-title">Vendas de Hoje</div>
-        <div class="metric green">${fmt(receitaVendas)}</div>
-        <div class="metric-sub">${vendasHoje.length} transacções de venda</div>
+      <div class="cx-metric-card">
+        <div class="cx-metric-icon" style="background:rgba(34,197,94,.12);color:#22c55e"><i class="fa-solid fa-cart-shopping"></i></div>
+        <div class="cx-metric-label">Vendas de Hoje</div>
+        <div class="cx-metric-value green">${fmt(receitaVendas)}</div>
+        <div class="cx-metric-sub">${vendasHoje.length} transacções de venda</div>
       </div>
-      <div class="card">
-        <div class="card-title">Lucro Operacional (Hoje)</div>
-        <div class="metric blue">${fmt(lucroVendas)}</div>
-        <div class="metric-sub">Baseado na margem dos produtos</div>
+      <div class="cx-metric-card">
+        <div class="cx-metric-icon" style="background:rgba(59,130,246,.12);color:#3b82f6"><i class="fa-solid fa-chart-pie"></i></div>
+        <div class="cx-metric-label">Lucro Operacional (Hoje)</div>
+        <div class="cx-metric-value blue">${fmt(lucroVendas)}</div>
+        <div class="cx-metric-sub">Baseado na margem dos produtos</div>
       </div>
     </div>
 
