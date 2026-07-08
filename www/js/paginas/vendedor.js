@@ -15,6 +15,7 @@ import {
   setItemDiscount,
   setSaleDiscount,
   showNotification,
+  showConfirmModal,
 } from "./helpers.js";
 
 let setCartCallback = null;

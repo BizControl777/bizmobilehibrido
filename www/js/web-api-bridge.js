@@ -445,9 +445,21 @@ async function request(method, endpoint, data = null) {
     throw new Error("STALE_REQUEST_IGNORED");
   }
 
+  // Ler o corpo como texto uma única vez para evitar 'body stream already read'
+  const rawText = await response.text().catch(() => "");
+  let parsed = null;
+  if (rawText && rawText.trim()) {
+    try {
+      parsed = JSON.parse(rawText);
+    } catch (e) {
+      // deixar parsed como null e continuar com rawText
+      parsed = null;
+    }
+  }
+
   if (!response.ok) {
-    const errData = await response.json().catch(() => ({}));
-    const serverMsg = errData.message || `Erro ${response.status}`;
+    const errData = parsed || {};
+    const serverMsg = (errData && (errData.message || errData.error)) || rawText || `Erro ${response.status}`;
 
     if (response.status === 401) {
       if (isPublic) {
@@ -470,7 +482,9 @@ async function request(method, endpoint, data = null) {
     throw new Error(serverMsg);
   }
 
-  return response.json();
+  // Se conseguimos parsear JSON, retornar o objeto, senão retornar o texto bruto
+  if (parsed !== null) return parsed;
+  return rawText;
 }
 
 async function loginOffline(email, password) {

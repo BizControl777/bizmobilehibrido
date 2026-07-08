@@ -28,6 +28,9 @@
     "directories": {
       "output": "dist"
     },
+    "asarUnpack": [
+      "electron/server.js"
+    ],
     "win": {
       "icon": "icon/iconiconbiz.ico",
       "target": [

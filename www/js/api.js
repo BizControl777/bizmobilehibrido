@@ -8,6 +8,15 @@ class APIClient {
     this.isElectron = !!window.electronAPI;
   }
 
+  isPublicEndpoint(endpoint) {
+    return (
+      /^\/auth\//.test(endpoint) ||
+      endpoint === "/activate" ||
+      endpoint === "/validate" ||
+      endpoint === "/license/status"
+    );
+  }
+
   // Definir token após login
   setToken(token) {
     this.token = token;
@@ -30,7 +39,8 @@ class APIClient {
         },
       };
 
-      if (this.token) {
+      const shouldSendAuth = !!(this.token && !this.isPublicEndpoint(endpoint));
+      if (shouldSendAuth) {
         options.headers.Authorization = `Bearer ${this.token}`;
       }
 
@@ -52,10 +62,31 @@ class APIClient {
       } else {
         // Usar fetch direto no browser
         response = await fetch(url, options);
-        const result = await response.json();
+        let result = null;
+        let text = "";
+        try {
+          // Ler o corpo como texto primeiro para evitar consumir o stream duas vezes
+          text = await response.text();
+          try {
+            result = JSON.parse(text);
+          } catch (jsonErr) {
+            result = null;
+          }
+        } catch (readErr) {
+          console.warn(`[API] Falha ao ler corpo em ${url}:`, readErr);
+          result = null;
+        }
+
+        if (result === null) {
+          console.warn(`[API] Resposta não é JSON em ${url}:`, text.slice(0, 200));
+          if (!response.ok) {
+            throw new Error(text || `Erro HTTP ${response.status}`);
+          }
+          return text;
+        }
 
         if (!response.ok) {
-          throw new Error(result.message || "Erro na requisição");
+          throw new Error(result.message || result.error || "Erro na requisição");
         }
 
         return result;

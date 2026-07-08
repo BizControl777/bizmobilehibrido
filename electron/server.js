@@ -1094,13 +1094,18 @@ app.post("/api/auth/login", async (req, res) => {
 
           // Preparar objeto do utilizador para a resposta (ID numérico da BD local)
           const syncedUser = db.prepare("SELECT id, nome, email, role, empresa_id, permissoes FROM usuarios WHERE email = ?").get(license.login_email);
+          if (!syncedUser) {
+            console.error("[LOGIN] Usuário local não encontrado após sincronização:", license.login_email);
+            return res.status(500).json({ message: "Erro ao sincronizar usuário local no login. Tente novamente." });
+          }
+
           user = {
-            id: syncedUser?.id ?? license.login_email,
-            nome: syncedUser?.nome || license.owner_name || license.company_name,
-            email: license.login_email,
-            role: syncedUser?.role || "gestor",
-            empresa_id: syncedUser?.empresa_id || empresaId,
-            permissoes: syncedUser?.permissoes
+            id: syncedUser.id,
+            nome: syncedUser.nome || license.owner_name || license.company_name,
+            email: syncedUser.email,
+            role: syncedUser.role || "gestor",
+            empresa_id: syncedUser.empresa_id || empresaId,
+            permissoes: syncedUser.permissoes
               ? (typeof syncedUser.permissoes === "string" ? JSON.parse(syncedUser.permissoes) : syncedUser.permissoes)
               : ["admin", "all"],
           };
@@ -1886,6 +1891,16 @@ app.post("/api/financeiro", verifyToken, (req, res) => {
   }
 
   try {
+    const usuarioExistente = db.prepare("SELECT id FROM usuarios WHERE id = ?").get(req.userId);
+    if (!usuarioExistente) {
+      return res.status(400).json({ message: "Usuário local não encontrado. Faça login novamente." });
+    }
+
+    const empresaExistente = db.prepare("SELECT id FROM empresas WHERE id = ? AND ativo = 1").get(req.empresaId);
+    if (!empresaExistente) {
+      return res.status(400).json({ message: "Empresa local não encontrada. Faça login novamente." });
+    }
+
     const info = db.prepare(
       `INSERT INTO transacoes_financeiras 
        (empresa_id, usuario_id, tipo, categoria, valor, metodo_pagamento, entidade_nome, observacao, data) 
@@ -1893,7 +1908,8 @@ app.post("/api/financeiro", verifyToken, (req, res) => {
     ).run(req.empresaId, req.userId, tipo, categoria, Number(valor), metodo_pagamento, entidade_nome, observacao, data);
     res.json({ id: info.lastInsertRowid, message: "Transação registada com sucesso" });
   } catch (err) {
-    res.status(500).json({ message: "Erro ao registar transação financeira" });
+    console.error("Erro ao registar transação financeira:", err.message, err);
+    res.status(500).json({ message: "Erro ao registar transação financeira: " + err.message });
   }
 });
 

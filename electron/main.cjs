@@ -1,4 +1,5 @@
 const path = require("path");
+const fs = require("fs");
 const { spawn } = require("child_process");
 
 const electronApi = require("electron");
@@ -78,14 +79,22 @@ function startBackend() {
   const nodePath = isPackaged ? process.execPath : "node";
   
   const appPath = app.getAppPath();
-  const serverPath = path.join(appPath, "electron", "server.js");
-  
+  let serverPath = path.join(appPath, "electron", "server.js");
+  if (isPackaged) {
+    const unpackedPath = path.join(process.resourcesPath, "app.asar.unpacked", "electron", "server.js");
+    if (fs.existsSync(unpackedPath)) {
+      serverPath = unpackedPath;
+    }
+  }
+
   console.log(`[Electron] Modo: ${isPackaged ? "PRODUÇÃO" : "DESENVOLVIMENTO"}`);
   console.log(`[Electron] nodePath: ${nodePath}`);
+  console.log(`[Electron] serverPath: ${serverPath}`);
 
-  const env = { 
+  const env = {
     ...process.env,
-    ELECTRON_RUN_AS_NODE: "1"
+    ELECTRON_RUN_AS_NODE: "1",
+    NODE_ENV: isPackaged ? "production" : process.env.NODE_ENV || "development"
   };
 
   // Em modo empacotado, o banco de dados DEVE ficar fora do ASAR (que é somente-leitura)
@@ -214,20 +223,28 @@ ipcMain.handle("api:request", async (event, { method, endpoint, data, token }) =
       clearTimeout(tid);
     }
     const raw = await response.text();
-    let result = {};
-    if (raw) {
-      try {
-        result = JSON.parse(raw);
-      } catch {
-        throw new Error(raw.slice(0, 200) || `Resposta inválida (HTTP ${response.status})`);
+    const parseResponse = (text) => {
+      if (!text) return {};
+      const trimmed = String(text).trim();
+      if (!trimmed) return {};
+      if (/^[\[{\"]/.test(trimmed)) {
+        try {
+          return JSON.parse(trimmed);
+        } catch (parseErr) {
+          console.warn("[IPC] Falha ao parsear JSON da resposta:", parseErr.message, trimmed.slice(0, 200));
+          return { __rawText: trimmed };
+        }
       }
-    }
+      return { __rawText: trimmed };
+    };
+
+    const result = parseResponse(raw);
 
     if (!response.ok) {
       if (response.status === 401) {
         authToken = null; // Limpar token global se der erro de autenticação
       }
-      throw new Error(result.message || result.error || `Erro HTTP ${response.status}`);
+      throw new Error(result.message || result.error || result.__rawText || `Erro HTTP ${response.status}`);
     }
 
     if (result.token) {

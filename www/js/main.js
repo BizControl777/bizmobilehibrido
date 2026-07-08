@@ -264,59 +264,16 @@ async function checkLicenseAndInit() {
   const loginScreen = document.getElementById("login-screen");
 
   try {
-    if (!window.electronAPI) {
-      await ensureWebApiReady();
-    }
-    const licenseApi = window.api?.getLicenseStatus ? window.api : api;
-    const license = await licenseApi.getLicenseStatus();
-    console.log("Status da licença:", license);
-
-    if (!license || license.status === "none" || !license.license_key) {
-      licenseScreen?.classList.remove("hidden");
-      loginScreen?.classList.add("hidden");
-      setupActivationListener();
-      return;
-    }
-
-    // Verificar Bloqueio Parcial (10 dias sem validar)
-    const dezDias = 10 * 24 * 60 * 60 * 1000;
-    const tempoSemValidar = new Date() - new Date(license.last_validation_at);
-    
-    if (tempoSemValidar > dezDias) {
-      showNotification("Sua licença precisa ser validada. Conecte-se à internet para liberar todas as funções.", "warning");
-      // Adicionar um banner visual se desejar
-      const banner = document.createElement("div");
-      banner.style = "background:var(--amber);color:#000;padding:8px;text-align:center;font-weight:bold;position:fixed;top:0;left:0;right:0;z-index:9999;font-size:12px";
-      banner.innerHTML = "⚠️ MODO LIMITADO: Conecte-se à internet para validar sua licença.";
-      banner.id = "validation-warning-banner";
-      if (!document.getElementById("validation-warning-banner")) document.body.prepend(banner);
-    }
-
-    // Tentar validação silenciosa se houver internet
-    if (navigator.onLine && license.license_key) {
-      try {
-        const res = await licenseApi.validateLicense(license.license_key);
-        if (res.status === "blocked") {
-           showNotification("Esta licença foi bloqueada.", "error");
-           setTimeout(() => window.location.reload(), 2000);
-           return;
-        }
-        // Se validou com sucesso, remover banner se existir
-        document.getElementById("validation-warning-banner")?.remove();
-      } catch (e) {
-        console.warn("Validação silenciosa falhou, seguindo offline.");
-      }
-    }
-
-    licenseScreen?.classList.add("hidden");
-    loginScreen?.classList.remove("hidden");
+    // Bypass de ativação: sempre ir direto para o ecrã de login
+    if (licenseScreen) licenseScreen.classList.add("hidden");
+    if (loginScreen) loginScreen.classList.remove("hidden");
     wireLoginUi();
-    void restoreSession();
+    await restoreSession();
   } catch (err) {
-    console.error("Erro ao verificar licença:", err);
-    loginScreen?.classList.remove("hidden");
+    console.error("Erro ao iniciar sistema (bypass ativação):", err);
+    if (loginScreen) loginScreen.classList.remove("hidden");
     wireLoginUi();
-    void restoreSession();
+    await restoreSession();
   } finally {
     hideAppSplash();
   }
@@ -334,10 +291,36 @@ function setupActivationListener() {
     activateBtn.disabled = true;
     activateBtn.textContent = "Ativando...";
 
+    // Limpar token antigo para evitar conflitos na ativação/licenciamento
+    localStorage.removeItem("auth_token");
+    localStorage.removeItem("biz_user");
+
     try {
-      await api.activateLicense(key, company, phone);
-      showNotification("Sistema ativado com sucesso!", "success");
-      setTimeout(() => window.location.reload(), 1500);
+      const activationResult = await api.activateLicense(key, company, phone);
+
+      const isActivationOk = (() => {
+        if (activationResult == null) return true;
+        if (typeof activationResult === "string") {
+          const txt = activationResult.toLowerCase();
+          return txt.includes("active") || txt.includes("ativ") || txt.includes("sucesso");
+        }
+        if (typeof activationResult === "object") {
+          if (activationResult.status && String(activationResult.status).toLowerCase() === "active") return true;
+          if (activationResult.status && String(activationResult.status).toLowerCase() === "ok") return true;
+          if (activationResult.message && String(activationResult.message).toLowerCase().includes("ativ")) return true;
+          return Boolean(activationResult.success) || Boolean(activationResult.activated);
+        }
+        return false;
+      })();
+
+      if (isActivationOk) {
+        showNotification("Sistema ativado com sucesso!", "success");
+        setTimeout(() => window.location.reload(), 1500);
+      } else {
+        console.warn("[ACTIVATE] Resposta inesperada na ativação:", activationResult);
+        showNotification("Ativação concluída (resposta inesperada).", "warning");
+        setTimeout(() => window.location.reload(), 1500);
+      }
     } catch (err) {
       showNotification(err.message || "Erro na ativação", "error");
       activateBtn.disabled = false;
