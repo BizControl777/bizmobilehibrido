@@ -3,7 +3,7 @@
  * Banco separado do licenciamento principal — schema mobile_sync
  */
 
-export const SUPABASE_MOBILE_URL = "https://chraknilhnoknuevuknuevukng.supabase.co";
+export const SUPABASE_MOBILE_URL = "https://chraknilhnoknuevukng.supabase.co";
 export const MOBILE_SYNC_SCHEMA = "public";
 
 /**
